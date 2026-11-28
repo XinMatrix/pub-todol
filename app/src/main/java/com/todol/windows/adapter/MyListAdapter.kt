@@ -17,13 +17,11 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.RecyclerView
 import com.todol.R
 import com.todol.User
-import com.todol.copyToClipboard
 import com.todol.createSheetIfNotExists
 import com.todol.database.NoteAction
 import com.todol.database.applyNoteAction
 import com.todol.database.moveNoteBetweenLists
 import com.todol.dropKeyBoard
-import com.todol.getClipBoardContent
 import com.todol.mainPage.activity.INPUT_SIZE_INDEX
 import com.todol.mainPage.activity.INPUT_SIZE_LIST
 import com.todol.queryDatabase
@@ -39,7 +37,6 @@ internal class MyListAdapter(
     private val rows: List<User>,
     private val pinMode: Boolean,
     private val showStatus: (String) -> Unit,
-    private val onEdit: (EditText, String) -> Unit,
     private val onChange: (String, NoteAction?) -> Unit,
     private val onChild: (User) -> Unit,
 ) : RecyclerView.Adapter<MyListAdapter.MyViewHolder>() {
@@ -98,7 +95,6 @@ internal class MyListAdapter(
                     trackText()
                     dropKeyBoard(context, editText)
                 }
-                onEdit(editText, getClipBoardContent(context))
             }
 
             details.text = if (note.child == 1) {
@@ -159,10 +155,7 @@ internal class MyListAdapter(
                     val taps = clicks
                     clicks = 0
                     if (!active() || !sameOffset) return@postDelayed
-                    if (taps == 2) {
-                        context.copyToClipboard(editText.text.toString(), "文本内容")
-                        showStatus("已复制")
-                    } else if (taps == 3 && moveNoteBetweenLists(db, table, note.uid)) {
+                    if (taps == 3 && moveNoteBetweenLists(db, table, note.uid)) {
                         showStatus(if (table == "SHORT") "已移至长期待办" else "已移至短期待办")
                         onChange(note.uid, null)
                     }

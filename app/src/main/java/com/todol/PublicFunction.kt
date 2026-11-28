@@ -353,7 +353,7 @@ fun startAnim(context: Context, view: View, check: Int = 0) {
 //获取剪切板数据
 fun getClipBoardContent(context: Context): String {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    return clipboard.primaryClip?.getItemAt(0)?.text.toString()
+    return clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
 }
 
 //存储至剪切板

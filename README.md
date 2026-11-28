@@ -13,7 +13,7 @@ TODOL 是我（陈鑫 / XinMatrix）在大二（2023 年 5 月）用 Kotlin 手�
 ## 特性
 
 - **全局悬浮窗**：不切 App、不打断手头的事，点一下唤起输入，再点一下收起
-- **极速记录**：无标题、无目录、无分类，输入即保存
+- **极速记录**：无标题、无目录、无分类，输入即保存。编辑时可从浮窗底栏复制整条待办或粘贴文字。
 - **本地保存**。待办、已完成历史和收藏都保存在本机 SQLite，录入时可以离线使用。
 - **列表位置**。在列表下方置顶、完成或恢复待办时，视口尽量保留原来的条目和位置。
 - **备份和迁移**。支持完整数据库导出、合并导入和可选的 Gitee 备份。
@@ -39,7 +39,7 @@ TODOL 是我（陈鑫 / XinMatrix）在大二（2023 年 5 月）用 Kotlin 手�
 | 语言 | Kotlin |
 | minSdk | 28（Android 9+） |
 | compileSdk / targetSdk | 34 |
-| 版本 | 4.0 |
+| 版本 | 4.0.1 |
 | 主要依赖 | AndroidX、Material Components、PermissionX、JGit、Gson |
 
 > Android 14（targetSdk 34）要求前台服务声明类型，本项目已适配 `FOREGROUND_SERVICE_TYPE_DATA_SYNC`。若你改动悬浮球服务，请不要删掉 `startForeground(...)` 里的类型参数，否则在 Android 14+ 会崩溃。

@@ -80,9 +80,12 @@ class InputWindows : Service(), View.OnTouchListener {
     //添加、关闭按钮
     private lateinit var addTV: TextView
     private lateinit var topTV: TextView
+    private lateinit var copyTV: TextView
+    private lateinit var pasteTV: TextView
     private lateinit var addAndTopLL: LinearLayout
 
     private lateinit var showTextView: TextView
+    private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> updateEditActions() }
 
     //数据库
     private lateinit var dbHelper: MyDatabaseHelper
@@ -138,6 +141,8 @@ class InputWindows : Service(), View.OnTouchListener {
 
         addTV = floatingView.findViewById(R.id.addTV)
         topTV = floatingView.findViewById(R.id.topTV)
+        copyTV = floatingView.findViewById(R.id.copyTV)
+        pasteTV = floatingView.findViewById(R.id.pasteTV)
         addAndTopLL = floatingView.findViewById(R.id.inputWindowsAddAndTopLL)
 
         touchLL = floatingView.findViewById(R.id.inputWindowsTouchLL)
@@ -172,17 +177,45 @@ class InputWindows : Service(), View.OnTouchListener {
             startService(intent)
         }
 
-        resetTopButton()
-    }
-
-    private fun resetTopButton() {
-        topTV.text = if (pinMode) "退出置顶" else "置顶"
         topTV.setOnClickListener {
             pinMode = !pinMode
             showTextView.text = if (pinMode) "点选要置顶的待办" else SHOW_STRING
             refreshList()
         }
+        copyTV.setOnClickListener {
+            val editor = activeEditor() ?: return@setOnClickListener
+            val text = editor.text.toString()
+            if (text.isEmpty()) {
+                showTextView.setText(R.string.todo_nothing_to_copy)
+            } else {
+                copyToClipboard(text, getString(R.string.todo_copy))
+                showTextView.setText(R.string.todo_copied)
+            }
+        }
+        pasteTV.setOnClickListener {
+            val editor = activeEditor() ?: return@setOnClickListener
+            val text = getClipBoardContent(this)
+            if (text.isEmpty()) {
+                showTextView.setText(R.string.todo_empty_clipboard)
+            } else {
+                editor.append(text)
+                showTextView.setText(R.string.todo_pasted)
+            }
+        }
+        floatingView.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
+        updateEditActions()
     }
+
+    private fun activeEditor(): EditText? = if (pinMode) null else recyclerView.findFocus() as? EditText
+
+    private fun updateEditActions() {
+        val editing = activeEditor() != null
+        topTV.isVisible = !editing
+        topTV.text = if (pinMode) "退出置顶" else "置顶"
+        copyTV.isVisible = editing
+        pasteTV.isVisible = editing
+    }
+
 
     private fun initList() {
         listLayout = LinearLayoutManager(this)
@@ -200,7 +233,7 @@ class InputWindows : Service(), View.OnTouchListener {
                         editor.clearFocus()
                         dropKeyBoard(this@InputWindows, editor)
                     }
-                    resetTopButton()
+                    updateEditActions()
                 }
             }
         })
@@ -225,20 +258,9 @@ class InputWindows : Service(), View.OnTouchListener {
         itemList = queryDatabase(db, table).asReversed()
         topLL.isVisible = itemList.isNotEmpty()
         emptyLL.isVisible = itemList.isEmpty()
-        resetTopButton()
         recyclerView.adapter = MyListAdapter(
             this, db, table, itemList, pinMode,
             showStatus = { showTextView.text = it },
-            onEdit = { editor, clipboard ->
-                val preview = if (clipboard.length > 2) clipboard.take(2) + "…" else clipboard
-                if (clipboard.isNotEmpty() && clipboard != "null") {
-                    topTV.text = "粘贴 $preview"
-                    topTV.setOnClickListener {
-                        editor.text.append(clipboard)
-                        showTextView.text = "已粘贴"
-                    }
-                }
-            },
             onChange = { uid, action ->
                 val status = when (action) {
                     NoteAction.PIN -> "已置顶"
@@ -262,6 +284,7 @@ class InputWindows : Service(), View.OnTouchListener {
             },
         )
 
+        updateEditActions()
         if (addCheck) {
             addCheck = false
             val newUid = itemList.firstOrNull()?.uid
@@ -382,7 +405,9 @@ class InputWindows : Service(), View.OnTouchListener {
             }
             addAndTopLL.setBackgroundColor(resources.getColor(colorIdList[0], theme))
             addTV.setTextColor(resources.getColor(colorIdList[1], theme))
-            topTV.setTextColor(resources.getColor(colorIdList[2], theme))
+            for (action in listOf(topTV, copyTV, pasteTV)) {
+                action.setTextColor(resources.getColor(colorIdList[2], theme))
+            }
             showTextView.setTextColor(resources.getColor(colorIdList[4], theme))
             touchLL.setBackgroundColor(resources.getColor(colorIdList[5], theme))
         }
@@ -402,7 +427,10 @@ class InputWindows : Service(), View.OnTouchListener {
         super.onDestroy()
         INPUT_WINDOWS_RUNNING_CHECK = false
         db.close()
-        if (::floatingView.isInitialized) windowManager.removeView(floatingView) //不太明白这句话的作用
+        if (::floatingView.isInitialized) {
+            floatingView.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
+            windowManager.removeView(floatingView)
+        }
     }
 
     override fun onBind(intent: Intent?) = null

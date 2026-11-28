@@ -89,6 +89,31 @@
                 android:textColor="@color/todo_ink"
                 android:textSize="16sp" />
 
+
+            <TextView
+                android:id="@+id/copyTV"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="?android:attr/selectableItemBackground"
+                android:gravity="center"
+                android:text="@string/todo_copy"
+                android:textColor="@color/todo_ink"
+                android:textSize="16sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/pasteTV"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="?android:attr/selectableItemBackground"
+                android:gravity="center"
+                android:text="@string/todo_paste"
+                android:textColor="@color/todo_ink"
+                android:textSize="16sp"
+                android:visibility="gone" />
+
         </LinearLayout>
 
         <LinearLayout

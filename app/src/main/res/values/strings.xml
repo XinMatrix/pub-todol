@@ -11,4 +11,10 @@
     <string name="summarize">\t\t\t\t如果TODOL给您提供了难以置信的帮助，我会很高兴，因为您的人生会变得更幸福，如果它没能帮您太多，也不要灰心，继续用下去，好运马上就会眷顾您</string>
     <string name="donate">\t\t\t\t如果TODOL真真切切地帮到了您，欢迎打赏让世界多一份温暖</string>
     <string name="myPhone">联系我\n\n15229220972\n\na15229220972@163.com</string>
+    <string name="todo_copy">复制</string>
+    <string name="todo_paste">粘贴</string>
+    <string name="todo_copied">已复制</string>
+    <string name="todo_pasted">已粘贴</string>
+    <string name="todo_nothing_to_copy">暂无内容可复制</string>
+    <string name="todo_empty_clipboard">剪贴板没有文字</string>
 </resources>
