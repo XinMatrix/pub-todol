@@ -12,7 +12,9 @@ import java.time.LocalDateTime
 
 internal enum class NoteAction { PIN, COMPLETE, REOPEN }
 
-internal fun applyNoteAction(db: SQLiteDatabase, table: String, uid: String, action: NoteAction): Boolean =
+internal fun applyNoteAction(
+    db: SQLiteDatabase, table: String, uid: String, action: NoteAction, deferCompletionMove: Boolean = false,
+): Boolean =
     db.transaction {
         val rows = queryDatabase(this, table)
         val index = rows.indexOfFirst { it.uid == uid }
@@ -33,8 +35,18 @@ internal fun applyNoteAction(db: SQLiteDatabase, table: String, uid: String, act
                 }
             }
         }
+        if (action == NoteAction.COMPLETE && deferCompletionMove) return@transaction true
         val target = if (action == NoteAction.COMPLETE) 0 else rows.lastIndex
         if (index != target) moveRow(this, table, rows, index, target)
+        true
+    }
+
+internal fun moveCompletedNoteToBottom(db: SQLiteDatabase, table: String, uid: String): Boolean =
+    db.transaction {
+        val rows = queryDatabase(this, table)
+        val index = rows.indexOfFirst { it.uid == uid && it.state == 1 }
+        if (index <= 0) return@transaction false
+        moveRow(this, table, rows, index, 0)
         true
     }
 

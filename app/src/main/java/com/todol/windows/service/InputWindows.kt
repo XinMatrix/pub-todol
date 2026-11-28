@@ -22,6 +22,7 @@ import com.todol.appearance.WindowArea
 import com.todol.appearance.accentColor
 import com.todol.database.MyDatabaseHelper
 import com.todol.database.NoteAction
+import com.todol.database.moveCompletedNoteToBottom
 import com.todol.sync.DailyBackup
 import com.todol.mainPage.activity.ANI_AVAILABLE_CHECK
 import com.todol.mainPage.activity.BUTTON_HEIGHT_INDEX
@@ -95,7 +96,12 @@ class InputWindows : Service(), View.OnTouchListener {
 
     private lateinit var completionSweep: View
     private lateinit var showTextView: TextView
-    private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> updateEditActions() }
+    private val editActionsUpdate = Runnable { updateEditActions() }
+    private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ ->
+        scheduleEditActions()
+    }
+    private val completionHandler = Handler(Looper.getMainLooper())
+    private val pendingCompletions = mutableMapOf<Pair<String, String>, Runnable>()
 
     //数据库
     private lateinit var dbHelper: MyDatabaseHelper
@@ -169,12 +175,16 @@ class InputWindows : Service(), View.OnTouchListener {
             val notes = queryDatabase(db, table).asReversed()
             val draft = notes.indexOfFirst { it.data.isEmpty() }
             if (draft >= 0) {
-                recyclerView.smoothScrollToPosition(draft)
-                showTextView.text = "请先输入笔记再添加"
+                if (pinMode) {
+                    pinMode = false
+                    refreshList()
+                }
+                focusNote(draft)
                 return@setOnClickListener
             }
             addAniCheck = false //暂停动画
             addCheck = true //获取焦点
+            pinMode = false
             topLL.isVisible = true
             emptyLL.isVisible = false
             val nowTime = LocalTime.now()
@@ -216,10 +226,32 @@ class InputWindows : Service(), View.OnTouchListener {
         updateEditActions()
     }
 
-    private fun activeEditor(): EditText? = if (pinMode) null else recyclerView.findFocus() as? EditText
+    private fun activeEditor(): EditText? = if (pinMode) null else floatingView.findFocus() as? EditText
+
+    private fun focusNote(position: Int) {
+        val uid = itemList.getOrNull(position)?.uid ?: return
+        val table = displayedTable
+        listLayout.scrollToPositionWithOffset(position, 0)
+        recyclerView.doOnNextLayout {
+            if (displayedTable == table && itemList.getOrNull(position)?.uid == uid) {
+                val holder = recyclerView.findViewHolderForAdapterPosition(position) as? MyListAdapter.MyViewHolder
+                holder?.let {
+                    showKeyBoard(this@InputWindows, it.editText)
+                    scheduleEditActions()
+                }
+            }
+        }
+    }
+
+    private fun scheduleEditActions() {
+        // An added row can take focus during layout. Reweight the toolbar after that pass.
+        floatingView.removeCallbacks(editActionsUpdate)
+        floatingView.post(editActionsUpdate)
+    }
 
     private fun updateEditActions() {
-        val editing = activeEditor() != null
+        val editor = activeEditor()
+        val editing = editor?.id == R.id.ListItemET && editor.isEnabled
         topTV.isVisible = !editing
         topTV.text = if (pinMode) "完成" else "置顶"
         topTV.contentDescription = if (pinMode) "完成置顶" else "置顶"
@@ -244,7 +276,7 @@ class InputWindows : Service(), View.OnTouchListener {
                         editor.clearFocus()
                         dropKeyBoard(this@InputWindows, editor)
                     }
-                    updateEditActions()
+                    scheduleEditActions()
                 }
             }
         })
@@ -274,21 +306,22 @@ class InputWindows : Service(), View.OnTouchListener {
             animateRows = !sameTable && !addCheck,
             showStatus = { showTextView.text = it },
             onChange = { uid, action ->
-                val status = when (action) {
-                    NoteAction.PIN -> "已置顶"
-                    NoteAction.COMPLETE -> "已完成"
-                    NoteAction.REOPEN -> "已恢复"
-                    null -> showTextView.text.toString()
-                }
                 if (action == NoteAction.COMPLETE) {
-                    myVibrate(this, 200)
-                    playCompletionSweep()
+                    showCompletion(table, uid)
+                } else {
+                    if (action == NoteAction.REOPEN) {
+                        pendingCompletions.remove(table to uid)?.let(completionHandler::removeCallbacks)
+                    }
+                    showTextView.text = when (action) {
+                        NoteAction.PIN -> "已置顶"
+                        NoteAction.REOPEN -> "已恢复"
+                        else -> showTextView.text
+                    }
+                    showTextView.animate().cancel()
+                    showTextView.alpha = 0.55f
+                    showTextView.animate().alpha(1f).setDuration(160).start()
+                    refreshList(uid)
                 }
-                showTextView.text = status
-                showTextView.animate().cancel()
-                showTextView.alpha = 0.55f
-                showTextView.animate().alpha(1f).setDuration(160).start()
-                refreshList(uid)
             },
             onChild = { note ->
                 myTableName += "I" + note.uid
@@ -298,17 +331,10 @@ class InputWindows : Service(), View.OnTouchListener {
             },
         )
 
-        updateEditActions()
+        scheduleEditActions()
         if (addCheck) {
             addCheck = false
-            val newUid = itemList.firstOrNull()?.uid
-            listLayout.scrollToPositionWithOffset(0, 0)
-            recyclerView.doOnNextLayout {
-                if (displayedTable == table && itemList.firstOrNull()?.uid == newUid) {
-                    val holder = recyclerView.findViewHolderForAdapterPosition(0) as? MyListAdapter.MyViewHolder
-                    holder?.let { showKeyBoard(this@InputWindows, it.editText) }
-                }
-            }
+            focusNote(0)
             return
         }
 
@@ -323,6 +349,26 @@ class InputWindows : Service(), View.OnTouchListener {
         } else if (itemList.isNotEmpty()) {
             listLayout.scrollToPositionWithOffset(first.coerceIn(0, itemList.lastIndex), 0)
         }
+    }
+
+    private fun showCompletion(table: String, uid: String) {
+        showTextView.animate().cancel()
+        showTextView.alpha = 1f
+        showTextView.text = SHOW_STRING
+        myVibrate(this, 200)
+        playCompletionSweep()
+        refreshList()
+
+        // Match 3.0: keep the struck-out row in place for one second.
+        val key = table to uid
+        val finish = Runnable {
+            pendingCompletions.remove(key)
+            if (moveCompletedNoteToBottom(db, table, uid) && displayedTable == table) {
+                refreshList(uid)
+            }
+        }
+        pendingCompletions[key] = finish
+        completionHandler.postDelayed(finish, 1000L)
     }
 
     private fun playCompletionSweep() {
@@ -492,8 +538,14 @@ class InputWindows : Service(), View.OnTouchListener {
     override fun onDestroy() {
         super.onDestroy()
         INPUT_WINDOWS_RUNNING_CHECK = false
+        for ((key, finish) in pendingCompletions) {
+            completionHandler.removeCallbacks(finish)
+            moveCompletedNoteToBottom(db, key.first, key.second)
+        }
+        pendingCompletions.clear()
         db.close()
         if (::floatingView.isInitialized) {
+            floatingView.removeCallbacks(editActionsUpdate)
             floatingView.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
             windowManager.removeView(floatingView)
         }

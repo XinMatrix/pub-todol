@@ -9,6 +9,7 @@ import com.todol.database.DatabaseRestore
 import com.todol.database.MyDatabaseHelper
 import com.todol.database.NoteAction
 import com.todol.database.applyNoteAction
+import com.todol.database.moveCompletedNoteToBottom
 import com.todol.database.moveNoteBetweenLists
 import com.todol.database.noteTables
 import com.todol.sync.TodolGitBackup
@@ -44,6 +45,27 @@ class NoteDataRegressionTest {
             assertTrue(moveNoteBetweenLists(db, "SHORT", "b"))
             assertEquals(listOf("d", "a"), ordered(db))
             assertEquals("b", queryDatabase(db, "LONG").single().uid)
+        }
+    }
+
+    @Test
+    fun completionSavesStateBeforeMovingAndDoesNotMoveReopenedNotes() {
+        temporaryDb { db ->
+            add(db, "older", "前一条")
+            add(db, "current", "刚完成")
+            assertTrue(applyNoteAction(db, "SHORT", "current", NoteAction.COMPLETE, deferCompletionMove = true))
+            val completed = queryDatabase(db, "SHORT").last()
+            assertEquals("current", completed.uid)
+            assertEquals(1, completed.state)
+            assertTrue(completed.endTime.isNotEmpty())
+
+            assertTrue(applyNoteAction(db, "SHORT", "current", NoteAction.REOPEN))
+            assertEquals(false, moveCompletedNoteToBottom(db, "SHORT", "current"))
+            assertEquals(listOf("current", "older"), ordered(db))
+
+            assertTrue(applyNoteAction(db, "SHORT", "current", NoteAction.COMPLETE, deferCompletionMove = true))
+            assertTrue(moveCompletedNoteToBottom(db, "SHORT", "current"))
+            assertEquals(listOf("older", "current"), ordered(db))
         }
     }
 

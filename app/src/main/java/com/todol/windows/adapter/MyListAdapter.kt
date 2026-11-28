@@ -131,7 +131,7 @@ internal class MyListAdapter(
                     else -> NoteAction.REOPEN
                 }
                 DailyBackup.beforeChange(context, db)
-                if (applyNoteAction(db, table, note.uid, action)) {
+                if (applyNoteAction(db, table, note.uid, action, deferCompletionMove = true)) {
                     onChange(note.uid, action)
                 } else {
                     checkBox.isChecked = !pinMode && completed
