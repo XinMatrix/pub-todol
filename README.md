@@ -21,7 +21,7 @@ TODOL 是我（陈鑫 / XinMatrix）在大二（2023 年 5 月）用 Kotlin 手�
 
 ## 界面主题
 
-设置中的「界面主题」可以选择简洁或复古。两种主题都沿用 3.0 待办行结构和置顶反馈。复古的纹理只出现在各区域边角。[界面说明](docs/appearance.md)
+设置中的「界面主题」可以选择简洁或复古。两种主题都沿用 3.0 待办行结构和置顶反馈。复古采用暖色羊皮纸，做旧纹理集中在各区域边角。[界面说明](docs/appearance.md)
 
 ## 备份与迁移
 
@@ -43,7 +43,7 @@ TODOL 是我（陈鑫 / XinMatrix）在大二（2023 年 5 月）用 Kotlin 手�
 | 语言 | Kotlin |
 | minSdk | 28（Android 9+） |
 | compileSdk / targetSdk | 34 |
-| 版本 | 4.0.4 |
+| 版本 | 4.0.5 |
 | 主要依赖 | AndroidX、Material Components、PermissionX、JGit、Gson |
 
 > Android 14（targetSdk 34）要求前台服务声明类型，本项目已适配 `FOREGROUND_SERVICE_TYPE_DATA_SYNC`。若你改动悬浮球服务，请不要删掉 `startForeground(...)` 里的类型参数，否则在 Android 14+ 会崩溃。
