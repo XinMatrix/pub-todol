@@ -21,7 +21,7 @@ TODOL 是我（陈鑫 / XinMatrix）在大二（2023 年 5 月）用 Kotlin 手�
 
 ## 界面主题
 
-设置中的「界面主题」可以选择简洁或复古。两种主题都沿用 3.0 待办行结构和置顶反馈。复古采用暖色羊皮纸，做旧纹理集中在各区域边角。[界面说明](docs/appearance.md)
+设置中的「界面主题」可以选择简洁或复古。两种主题都沿用 3.0 待办行结构和置顶反馈。复古采用暖色羊皮纸，采用手绘游戏风纸纹，边角有折痕，中央保留浅色阅读区域。[界面说明](docs/appearance.md)
 
 ## 备份与迁移
 
@@ -43,14 +43,21 @@ TODOL 是我（陈鑫 / XinMatrix）在大二（2023 年 5 月）用 Kotlin 手�
 | 语言 | Kotlin |
 | minSdk | 28（Android 9+） |
 | compileSdk / targetSdk | 34 |
-| 版本 | 4.0.5 |
+| 版本 | 4.0.7 |
 | 主要依赖 | AndroidX、Material Components、PermissionX、JGit、Gson |
 
 > Android 14（targetSdk 34）要求前台服务声明类型，本项目已适配 `FOREGROUND_SERVICE_TYPE_DATA_SYNC`。若你改动悬浮球服务，请不要删掉 `startForeground(...)` 里的类型参数，否则在 Android 14+ 会崩溃。
 
+## TODOL 回顾
+
+电脑上的独立网页可导入 TODOL 的 SQLite 备份，也可下载 Gitee 中按日期保存的笔记。中文检索和索引在本机完成。需要问答或整理时，可以使用已经登录的 Codex，也可以设置自己的 OpenAI 兼容 API。回答附原文出处，批量整理的标签和依据在「整理结果」中查看。
+
+- [打开公开演示](https://xinmatrix.github.io/pub-todol/demo/)，使用模拟笔记体验。
+- [运行本机版](tools/todol-memory/README.md)，在自己的电脑上导入资料并选择模型。
+
 ## 下载
 
-APK 见 [Releases](../../releases) 页面。
+[下载 4.0.7 原签名 APK](https://github.com/XinMatrix/pub-todol/releases/tag/v4.0.7)。Android 正式包使用原证书，可覆盖同签名版本。建议先使用应用内的完整数据库备份保存一份数据。
 
 ## 开源协议
 

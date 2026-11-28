@@ -8,11 +8,15 @@ import android.graphics.PixelFormat
 import android.os.*
 import android.view.*
 import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.AlphaAnimation
 import android.view.animation.Animation
+import android.view.animation.ScaleAnimation
 import android.view.animation.TranslateAnimation
+import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import androidx.cardview.widget.CardView
-import androidx.core.view.doOnNextLayout
+import androidx.core.view.OneShotPreDrawListener
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -112,6 +116,7 @@ class InputWindows : Service(), View.OnTouchListener {
     private var longClickStartTime = 0L // 长按事件开始时间
 
     private var addCheck = false //控制添加获取焦点
+    private var pendingEditorFocus: OneShotPreDrawListener? = null
 
 
     @SuppressLint("RtlHardcoded", "InflateParams", "SetTextI18n", "ResourceType")
@@ -171,6 +176,7 @@ class InputWindows : Service(), View.OnTouchListener {
     private fun initListener() {
         //这个东西好容易出问题
         addTV.setOnClickListener {
+            playActionFeedback(it)
             val table = myTableName.substringAfterLast('I')
             val notes = queryDatabase(db, table).asReversed()
             val draft = notes.indexOfFirst { it.data.isEmpty() }
@@ -198,11 +204,13 @@ class InputWindows : Service(), View.OnTouchListener {
         }
 
         topTV.setOnClickListener {
+            playActionFeedback(it)
             pinMode = !pinMode
             showTextView.text = if (pinMode) "点选要置顶的待办" else SHOW_STRING
             refreshList()
         }
         copyTV.setOnClickListener {
+            playActionFeedback(it)
             val editor = activeEditor() ?: return@setOnClickListener
             val text = editor.text.toString()
             if (text.isEmpty()) {
@@ -213,6 +221,7 @@ class InputWindows : Service(), View.OnTouchListener {
             }
         }
         pasteTV.setOnClickListener {
+            playActionFeedback(it)
             val editor = activeEditor() ?: return@setOnClickListener
             val text = getClipBoardContent(this)
             if (text.isEmpty()) {
@@ -226,21 +235,56 @@ class InputWindows : Service(), View.OnTouchListener {
         updateEditActions()
     }
 
+    private fun playActionFeedback(button: View) {
+        if (ANI_AVAILABLE_CHECK) return
+        button.startAnimation(ScaleAnimation(
+            1f, 0.96f, 1f, 0.96f,
+            Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f,
+        ).apply {
+            duration = 75
+            repeatCount = 1
+            repeatMode = Animation.REVERSE
+        })
+    }
+
     private fun activeEditor(): EditText? = if (pinMode) null else floatingView.findFocus() as? EditText
 
-    private fun focusNote(position: Int) {
+    private fun focusNote(position: Int, animateEntry: Boolean = false) {
         val uid = itemList.getOrNull(position)?.uid ?: return
         val table = displayedTable
+        pendingEditorFocus?.removeListener()
         listLayout.scrollToPositionWithOffset(position, 0)
-        recyclerView.doOnNextLayout {
-            if (displayedTable == table && itemList.getOrNull(position)?.uid == uid) {
-                val holder = recyclerView.findViewHolderForAdapterPosition(position) as? MyListAdapter.MyViewHolder
-                holder?.let {
-                    showKeyBoard(this@InputWindows, it.editText)
-                    scheduleEditActions()
-                }
+        pendingEditorFocus = recyclerView.doOnPreDraw {
+            pendingEditorFocus = null
+            if (displayedTable != table || itemList.getOrNull(position)?.uid != uid) return@doOnPreDraw
+            val holder = recyclerView.findViewHolderForAdapterPosition(position) as? MyListAdapter.MyViewHolder
+                ?: return@doOnPreDraw
+            if (animateEntry && !ANI_AVAILABLE_CHECK) {
+                // The layout reserves the row before revealing it.
+                holder.itemView.startAnimation(AlphaAnimation(0f, 1f).apply {
+                    startOffset = 48
+                    duration = 180
+                    interpolator = AccelerateDecelerateInterpolator()
+                })
+            }
+            showKeyBoard(this@InputWindows, holder.editText)
+            scheduleEditActions()
+        }
+    }
+
+    private fun dismissEditor() {
+        addCheck = false
+        pendingEditorFocus?.removeListener()
+        pendingEditorFocus = null
+        if (floatingView.hasWindowFocus()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                floatingView.windowInsetsController?.hide(WindowInsets.Type.ime())
+            } else {
+                getSystemService(InputMethodManager::class.java)
+                    .hideSoftInputFromWindow(floatingView.windowToken, 0)
             }
         }
+        activeEditor()?.clearFocus()
     }
 
     private fun scheduleEditActions() {
@@ -334,7 +378,7 @@ class InputWindows : Service(), View.OnTouchListener {
         scheduleEditActions()
         if (addCheck) {
             addCheck = false
-            focusNote(0)
+            focusNote(0, animateEntry = true)
             return
         }
 
@@ -545,6 +589,7 @@ class InputWindows : Service(), View.OnTouchListener {
         pendingCompletions.clear()
         db.close()
         if (::floatingView.isInitialized) {
+            pendingEditorFocus?.removeListener()
             floatingView.removeCallbacks(editActionsUpdate)
             floatingView.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
             windowManager.removeView(floatingView)
@@ -582,6 +627,7 @@ class InputWindows : Service(), View.OnTouchListener {
                     xUp = event.rawX.toInt()
                     yUp = event.rawY.toInt()
                     if (abs(xDownNew - xUp) <= 10 && abs(yDownNew - yUp) <= 10 && duration < longClickDuration) {
+                        dismissEditor()
                         //点击返回上一层
                         if (myTableName[myTableName.length - 1].isDigit()) {
                             //SHORT_2024_1_10_19_13_50_542

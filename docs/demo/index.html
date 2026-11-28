@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TODOL 回顾 · 公开演示</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <style>
+:root{font-family:system-ui,"Microsoft YaHei",sans-serif;color:#112724;background:#edf4f2;--text:#112724;--muted:#4b6662;--edge:#c8dad5;--green:#075d53;--mint:#d3ede7}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0}
+.top{height:73px;background:#0d302e;color:#eefcf8;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(18px,5vw,70px)}
+.brand{display:flex;align-items:center;gap:13px;font-size:1.23rem;letter-spacing:.01em}
+.brand strong{font-weight:450;color:#c2e8df}
+.mark{display:grid;place-items:center;width:33px;height:33px;border-radius:9px;color:#0d302e;background:#a7e5d7;font-weight:750}
+.local{display:inline-flex;gap:8px;align-items:center;color:#d3efe9;font-size:.89rem}
+.local i{width:8px;height:8px;background:#8cd7c4;border-radius:100%}
+.layout{display:grid;grid-template-columns:210px minmax(0,1fr);max-width:1370px;margin:auto;min-height:calc(100vh - 73px)}
+.sidebar{padding:38px 18px 24px clamp(12px,3vw,32px);border-right:1px solid var(--edge)}
+.sidebar nav{display:grid;gap:7px}
+.sidebar button{background:transparent;border:1px solid transparent;text-align:left;border-radius:9px;color:var(--text);padding:12px 14px}
+.sidebar button.selected{background:var(--mint);border-color:var(--edge);color:#083e38;font-weight:650}
+.counts{margin:26px 0 0;padding:17px 14px;border-top:1px solid var(--edge)}
+.counts div{display:flex;justify-content:space-between;gap:8px;padding:5px 0;color:var(--muted)}
+.counts dd{margin:0;color:var(--text);font-variant-numeric:tabular-nums}
+main{padding:42px clamp(18px,5vw,68px) 55px;min-width:0;position:relative}
+.panel{max-width:950px}
+h1{margin:0 0 8px;font-size:clamp(1.75rem,3vw,2.45rem);line-height:1.2;letter-spacing:-.03em}
+h2{margin:0 0 12px;font-size:1.19rem}
+.intro,.muted{color:var(--muted);line-height:1.7}
+.intro{margin:0 0 28px;font-size:1rem}
+.muted{font-size:.9rem}
+.hint{margin:10px 2px 26px}
+button,input,select,textarea{font:inherit;color:inherit}
+button,.link-button{cursor:pointer;font-weight:620}
+button:disabled{opacity:.5;cursor:default}
+.primary,.secondary{display:inline-flex;align-items:center;justify-content:center;min-height:40px;border-radius:8px;border:1px solid transparent;padding:9px 15px;text-decoration:none}
+.primary{background:var(--green);color:white}
+.primary:hover{background:#064941}
+.secondary{background:#fff;border-color:var(--edge);color:#194440}
+.secondary:hover,.sidebar button:hover{background:var(--mint)}
+:focus-visible{outline:3px solid #188577;outline-offset:3px}
+.composer,.card,.note,.answer{background:#fff;border:1px solid var(--edge);border-radius:15px}
+.composer,.card,.answer{padding:20px}
+.composer label,.source-form label,.review-box>label{font-weight:620}
+textarea,input:not([type=checkbox]),select{border:1px solid #b9d0cb;border-radius:8px;background:#f6fbf9;padding:10px 12px}
+textarea{display:block;width:100%;margin:10px 0 14px;resize:vertical;min-height:96px;line-height:1.62}
+textarea::placeholder,input::placeholder{color:#5f7673}
+.composer-footer,.actions,.table-head,.paging{display:flex;align-items:center;gap:10px}
+.composer-footer{justify-content:space-between;flex-wrap:wrap}
+.wrap,.table-head{flex-wrap:wrap}
+.check{font-size:.88rem;color:var(--muted);display:flex;align-items:center;gap:6px}
+input[type=checkbox],progress{accent-color:var(--green)}
+.source-form{display:grid;gap:10px;margin-bottom:15px}
+.source-form h2,.source-form p{margin:0}
+.source-form button{justify-self:start}
+.review-box{margin-bottom:22px}
+progress{display:block;width:100%;margin:11px 0 17px;height:12px}
+.table-head{margin:0 0 14px}
+.table-head .link-button{margin-left:auto}
+.paging{justify-content:space-between;margin-top:12px}
+.note{padding:15px 17px;margin:8px 0}
+.note summary{cursor:pointer;line-height:1.5;font-weight:600;overflow-wrap:anywhere}
+.meta{display:flex;flex-wrap:wrap;gap:7px 14px;color:var(--muted);margin:8px 0 0;font-size:.83rem}
+.tag{color:var(--green);font-weight:650}
+.original,.answer-copy{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;margin:10px 0 0}
+.answer{margin:15px 0}
+.note select{font-size:.88rem;padding:5px 8px}
+.evidence{padding:7px 12px;border-left:3px solid var(--green);margin:10px 0}
+#notice{margin:0 0 17px;padding:10px 14px;border-radius:8px;background:var(--mint);width:fit-content;max-width:100%;overflow-wrap:anywhere}
+#notice.error{background:#f4e5df;color:#733223}
+@media(max-width:720px){
+ .top{height:58px}.layout{display:block}.sidebar{border:0;border-bottom:1px solid var(--edge);padding:10px 14px}
+ .sidebar nav{display:flex;flex-wrap:wrap}.sidebar button{padding:8px 11px}.counts{display:flex;gap:17px;padding:7px 0 0;margin:8px 0 0;border:0}.counts div{font-size:.9rem}
+ main{padding-top:24px}.composer,.card,.answer{padding:15px}
+}
+</style>
+
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true">✓</span><span>TODOL <strong>回顾</strong></span></div>
+    <span class="local"><i></i>公开演示 · 模拟数据</span>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav aria-label="页面">
+        <button type="button" data-panel="ask" class="selected">问笔记</button>
+        <button type="button" data-panel="review">整理历史</button>
+        <button type="button" data-panel="results">整理结果</button>
+        <button type="button" data-panel="sources">本机版</button>
+      </nav>
+      <dl class="counts">
+        <div><dt>笔记</dt><dd id="total">—</dd></div>
+        <div><dt>已整理</dt><dd id="reviewed">—</dd></div>
+        <div><dt>精选</dt><dd id="kept">—</dd></div>
+      </dl>
+    </aside>
+    <main>
+      <div id="notice" role="status" aria-live="polite" hidden></div>
+      <section id="ask" class="panel">
+        <h1>问笔记</h1>
+        <p class="intro">体验检索、带原文编号的问答和分类整理。这里只使用模拟笔记。</p>
+        <form id="ask-form" class="composer">
+          <label for="question">你想回顾什么？</label>
+          <textarea id="question" maxlength="1200" rows="3" placeholder="例如，我以前在整理资料时遇到过哪些问题？" required></textarea>
+          <div class="composer-footer">
+            <label class="check"><input id="include-archived" type="checkbox">包含低价值和过期记录</label>
+            <div class="actions">
+              <button type="submit" value="search" class="secondary">本地检索</button>
+              <button id="ai-button" type="submit" value="ai" class="primary">模拟回答</button>
+            </div>
+          </div>
+        </form>
+        <p id="engine-hint" class="muted hint">试一下默认问题，也可以输入「记录阻力」或「快递」。演示在浏览器中运行。</p>
+        <div id="ask-results" aria-live="polite"></div>
+      </section>
+      <section id="review" class="panel" hidden>
+        <h1>整理历史</h1>
+        <p id="review-intro" class="intro">体验模拟分类，再到「整理结果」查看依据、改分类和导出。</p>
+        <div class="card review-box">
+          <label for="progress">整理进度 <span id="progress-label"></span></label>
+          <progress id="progress" max="1" value="0"></progress>
+          <div class="actions wrap">
+            <button id="review-one" class="primary" type="button">整理下一批</button>
+            <button id="review-all" class="secondary" type="button">继续到读完</button>
+            <button id="review-stop" class="secondary" type="button" hidden>本批结束后停止</button>
+            <button id="show-results" class="secondary" type="button">查看整理结果</button>
+          </div>
+          <p class="muted">每批最多 80 条，长笔记较多时会减少条数。精选须有原文依据，原文始终可查。</p>
+          <p id="recheck-label" class="muted" hidden></p>
+        </div>
+      </section>
+      <section id="results" class="panel" hidden>
+        <h1>整理结果</h1>
+        <p class="intro">查看已整理的笔记、精选依据和待复核旧分类。</p>
+        <div class="table-head">
+          <label for="filter">笔记视图</label>
+          <select id="filter">
+            <option value="reviewed">全部已整理</option>
+            <option value="all">全部原文</option>
+            <option value="recheck">旧分类待复核</option>
+            <option value="current">最近导入的未完成</option>
+            <option value="kept">全部精选</option>
+            <option value="insight">深度思考</option>
+            <option value="experience">经验</option>
+            <option value="mistake">错误复盘</option>
+            <option value="expired">已过期</option>
+            <option value="transient">实时信息</option>
+            <option value="noise">低价值</option>
+            <option value="unsure">待判断</option>
+          </select>
+          <a href="#" id="demo-export" class="secondary link-button">导出精选 Markdown</a>
+        </div>
+        <div id="review-list"></div>
+        <div class="paging">
+          <button type="button" id="previous" class="secondary">上一页</button>
+          <span id="page-number"></span>
+          <button type="button" id="next" class="secondary">下一页</button>
+        </div>
+      </section>
+      <section id="sources" class="panel" hidden>
+        <h1>本机版</h1>
+        <p class="intro">在电脑上运行开源本机版即可导入自己的 SQLite 或 Gitee 资料，使用 Codex 或自备 API。</p>
+        <a class="primary link-button" href="https://github.com/XinMatrix/pub-todol/tree/main/tools/todol-memory">获取本机版和使用说明</a>
+        <form id="local-form" class="card source-form" hidden>
+          <h2>本地备份</h2>
+          <label for="local-path">SQLite 文件或备份目录的完整路径</label>
+          <input id="local-path" placeholder="E:\TODOL备份\TODOL_DATABASE.db" required>
+          <p class="muted">也可填含 finished 和 now 的文件夹。</p>
+          <button type="submit" class="primary">导入到本机</button>
+        </form>
+        <form id="gitee-form" class="card source-form" hidden>
+          <h2>Gitee 仓库</h2>
+          <label for="gitee-url">仓库 HTTPS 地址</label>
+          <input id="gitee-url" type="url" placeholder="https://gitee.com/账户/仓库" required>
+          <label for="gitee-branch">分支，可留空</label>
+          <input id="gitee-branch" placeholder="使用仓库默认分支">
+          <p class="muted">下载到 F 盘后索引。私有库使用本机 Git 已登录的凭据。</p>
+          <button type="submit" class="primary">下载并导入</button>
+        </form>
+        <form id="model-form" class="card source-form" hidden autocomplete="off">
+          <h2>模型设置</h2>
+          <label for="model-mode">回答和整理使用的模型</label>
+          <select id="model-mode">
+            <option value="codex">Codex · 使用本机 ChatGPT 登录</option>
+            <option value="api">自备 OpenAI 兼容 API</option>
+          </select>
+          <div id="api-fields" class="source-form" hidden>
+            <label for="api-base">API 基础地址</label>
+            <input id="api-base" type="url" placeholder="https://api.openai.com/v1">
+            <label for="api-model">模型名称</label>
+            <input id="api-model" placeholder="填写服务商提供的模型名称">
+            <label for="api-key">API Key</label>
+            <input id="api-key" type="password" spellcheck="false" autocomplete="off">
+            <p class="muted">密钥仅在本次网页会话中使用。关闭或刷新页面后需要重新填写。</p>
+          </div>
+          <button type="submit" class="secondary">使用这个模型</button>
+        </form>
+      </section>
+    </main>
+  </div>
+<script>(() => {
+  const examples = [
+    ['2026-03-14','done','迁移备份前先记下笔记条数。恢复后再核对条数，并随机打开几条长记录，能看出导出时有没有截断。',
+      'experience','有可复用的迁移验收步骤。','恢复后再核对条数，并随机打开几条长记录，能看出导出时有没有截断。'],
+    ['2025-08-21','done','以前我只看备份文件有没有生成，没实际恢复，换机时才发现少了完成历史。以后备份后用测试机恢复一次。',
+      'mistake','指出漏验证的错误及补救。','没实际恢复，换机时才发现少了完成历史。以后备份后用测试机恢复一次。'],
+    ['2026-08-03','done','我常常不是没想法，而是懒得切应用。把入口放到手边，能在念头还在的时候记住它。',
+      'insight','解释记录阻力和方案的关联。','懒得切应用。把入口放到手边，能在念头还在的时候记住它。'],
+    ['2024-05-12','done','报名截止日期是 2024 年 5 月 15 日，只开放这一场。',
+      'expired','活动报名已超过截止日期。',''],
+    ['2026-10-08','done','今天 17:20 快递已送到柜子，晚点去取。',
+      'transient','一次性的即时状态。',''],
+    ['2026-10-11','open','买两节电池。',
+      'noise','普通购物待办。',''],
+    ['2026-10-18','done','调整流程时先请两个第一次使用的人试一遍。两人都停住的步骤比我猜的更值得修。',
+      'experience','记录了可重复的测试方法。','两人都停住的步骤比我猜的更值得修。'],
+    ['2026-11-15','open','蓝色表格，改第二个。',
+      'unsure','缺少原文语境。',''],
+  ];
+  const notes = examples.map(([date,status,text,suggested,reason,evidence],index) => ({
+    id:index+1,date,status,text,suggested,reason:null,evidence:null,tag:null,review_version:0,source:'模拟笔记',
+  }));
+  function classify(note) {
+    const [, , ,tag,reason,evidence] = examples[note.id-1];
+    Object.assign(note,{tag,reason,evidence,review_version:2});
+  }
+  classify(notes[0]);
+  classify(notes[3]);
+  const useful = note => ['insight','experience','mistake'].includes(note.tag);
+  const prune = note => ['expired','transient','noise'].includes(note.tag);
+  const status = () => ({total:notes.length,reviewed:notes.filter(n=>n.tag).length,kept:notes.filter(useful).length,recheck:0});
+  const grams = text => new Set(Array.from(text.normalize('NFKC').toLowerCase()).flatMap((char,index,chars)=>
+    index+1 < chars.length && /\p{L}/u.test(char) && /\p{L}/u.test(chars[index+1]) ? [char+chars[index+1]] : []));
+  const names = {insight:'深度思考',experience:'经验',mistake:'错误复盘'};
+  globalThis.todolDemoApi = async (url,body) => {
+    const route = new URL(url,'https://example.invalid/');
+    if (route.pathname === '/api/status') return status();
+    if (route.pathname === '/api/notes') {
+      const filter = route.searchParams.get('filter');
+      const offset = Number(route.searchParams.get('offset') || 0);
+      const filters = {reviewed:n=>!!n.tag,all:()=>true,current:n=>n.status==='open',recheck:()=>false,kept:useful};
+      return notes.filter(filters[filter] || (n=>n.tag === filter)).slice(offset,offset+30);
+    }
+    if (route.pathname === '/api/review') {
+      const unknown = notes.filter(n=>!n.tag);
+      for (const note of unknown) classify(note);
+      return {processed:unknown.length,...status()};
+    }
+    if (route.pathname === '/api/tag') {
+      const note = notes.find(n=>n.id===body.id);
+      if (!note) throw Error('找不到这条模拟笔记。');
+      Object.assign(note,{tag:body.tag,reason:body.tag ? '手动分类' : null,evidence:null,review_version:body.tag ? 2 : 0});
+      return {ok:true};
+    }
+    if (route.pathname === '/api/ask') {
+      const query = grams(String(body.question));
+      const sources = notes.filter(n=>body.includeArchived || !prune(n)).map(note => [
+        note,[...grams(note.text)].filter(token=>query.has(token)).length,
+      ]).filter(([,hits])=>hits>0).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([note])=>note);
+      const answer = body.ai && sources.length ?
+        '以下是依据模拟笔记生成的示例回答。\n\n' +
+        sources.map(note=>'• '+note.text+' ['+note.id+']').join('\n') : null;
+      return {sources,answer,engine:'模拟'};
+    }
+    throw Error('公开体验使用模拟笔记。请下载本机版导入自己的资料。');
+  };
+  document.getElementById('question').value = '备份迁移时怎么确认没有漏掉历史？';
+  document.getElementById('demo-export').addEventListener('click', event => {
+    event.preventDefault();
+    const text = '# TODOL 模拟精选\n\n' + notes.filter(useful).map(note=>'## '+names[note.tag]+'\n\n'+note.text).join('\n\n');
+    const url = URL.createObjectURL(new Blob([text],{type:'text/markdown'}));
+    const a = document.createElement('a');
+    a.href=url; a.download='TODOL-demo-selected.md'; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+})();
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const labels = {insight:'深度思考',experience:'经验',mistake:'错误复盘',expired:'已过期',transient:'实时信息',noise:'低价值',unsure:'待判断'};
+let page = 0;
+let stopAfterBatch = false;
+let reviewing = false;
+let provider = {mode:'codex'};
+
+function element(tag, value, className) {
+  const node = document.createElement(tag);
+  if (value != null) node.textContent = value;
+  if (className) node.className = className;
+  return node;
+}
+
+async function api(url, data) {
+  if (globalThis.todolDemoApi) return globalThis.todolDemoApi(url,data);
+  const result = await fetch(url, data == null ? {} : {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data),
+  });
+  const json = await result.json();
+  if (!result.ok) throw Error(json.error || '请求失败。');
+  return json;
+}
+
+function notice(text, error = false) {
+  $('notice').textContent = text || '';
+  $('notice').hidden = !text;
+  $('notice').classList.toggle('error',error);
+}
+
+async function statistics() {
+  const status = await api('/api/status');
+  for (const key of ['total','reviewed','kept']) $(key).textContent = status[key];
+  $('progress').max = Math.max(1,status.total);
+  $('progress').value = status.reviewed;
+  $('progress-label').textContent = status.reviewed + ' / ' + status.total;
+  $('recheck-label').hidden = !status.recheck;
+  $('recheck-label').textContent = status.recheck ? status.recheck + ' 条旧机器分类待复核，下批优先整理。' : '';
+  return status;
+}
+
+function citedAnswer(answer, sources) {
+  const text = element('p',null,'answer-copy');
+  const allowed = new Set(sources.map(source => String(source.id)));
+  for (const part of answer.split(/(\[\d+\])/g)) {
+    const id = part.slice(1,-1);
+    if (/^\[\d+\]$/.test(part) && allowed.has(id)) {
+      const link = element('a',part);
+      link.href = '#note-' + id;
+      link.addEventListener('click', () => { $('note-' + id).open = true; });
+      text.append(link);
+    } else {
+      text.append(part);
+    }
+  }
+  return text;
+}
+
+function noteCard(note, editable = false) {
+  const details = element('details',null,'note');
+  details.id = 'note-' + note.id;
+  const heading = note.text.split('\n',1)[0];
+  details.append(element('summary',heading.slice(0,140) + (heading.length > 140 ? '…' : '')));
+  const meta = element('div',null,'meta');
+  for (const text of ['#' + note.id,note.date || '日期未知',note.status === 'done' ? '已完成' : '备份时未完成',note.source]) {
+    meta.append(element('span',text));
+  }
+  const stale = note.tag && note.review_version !== 2 && note.reason !== '手动分类';
+  if (note.tag) meta.append(element('span',(stale ? '待复核 · 原分类 ' : '') + labels[note.tag],'tag'));
+  details.append(meta, element('p',note.text,'original'));
+  if (note.reason) details.append(element('p',note.reason,'muted'));
+  if (note.evidence) details.append(element('blockquote',note.evidence,'muted evidence'));
+  if (editable) {
+    const label = element('label','分类 ');
+    const select = element('select');
+    for (const [tag,name] of [['','未整理'],...Object.entries(labels)]) {
+      const option = element('option',name); option.value = tag; select.append(option);
+    }
+    select.value = note.tag ?? '';
+    select.addEventListener('change',async () => {
+      try { await api('/api/tag',{id:note.id,tag:select.value || null}); await statistics(); await listNotes(); }
+      catch (error) { notice(error.message,true); }
+    });
+    label.append(select); details.append(label);
+  }
+  return details;
+}
+
+async function listNotes() {
+  const query = new URLSearchParams({filter:$('filter').value,offset:String(page*30)});
+  const notes = await api('/api/notes?' + query);
+  $('review-list').replaceChildren(...(notes.length ? notes.map(n => noteCard(n,true)) : [element('p','这里还没有笔记。','muted')]));
+  $('page-number').textContent = '第 ' + (page+1) + ' 页';
+  $('previous').disabled = page === 0;
+  $('next').disabled = notes.length < 30;
+}
+
+for (const button of document.querySelectorAll('[data-panel]')) {
+  button.addEventListener('click', () => {
+    for (const item of document.querySelectorAll('[data-panel]')) item.classList.toggle('selected',item === button);
+    for (const panel of document.querySelectorAll('.panel')) panel.hidden = panel.id !== button.dataset.panel;
+    if (button.dataset.panel === 'results') listNotes().catch(error => notice(error.message,true));
+  });
+}
+
+$('show-results').addEventListener('click', () => {
+  $('filter').value = 'reviewed';
+  page = 0;
+  document.querySelector('[data-panel=results]').click();
+});
+
+function wireForm(id, operation, pending, display) {
+  const form = $(id);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const buttons = [...form.querySelectorAll('button')];
+    buttons.forEach(button => button.disabled = true);
+    notice(pending);
+    try {
+      const result = await operation(event.submitter);
+      await display(result);
+    } catch (error) { notice(error.message,true); }
+    finally { buttons.forEach(button => button.disabled = false); }
+  });
+}
+
+async function imported(result) {
+  await statistics();
+  notice('读入 ' + result.scanned + ' 条，新增 ' + result.added + ' 条。');
+}
+
+wireForm('local-form', () => api('/api/import',{path:$('local-path').value}), '正在建立本机索引…',imported);
+if (!globalThis.todolDemoApi) {
+  for (const id of ['gitee-url','gitee-branch']) $(id).value = localStorage.getItem(id) ?? '';
+}
+wireForm('gitee-form', () => api('/api/gitee',{url:$('gitee-url').value,branch:$('gitee-branch').value}), '正在同步 Gitee…',async result => {
+  for (const id of ['gitee-url','gitee-branch']) localStorage.setItem(id,$(id).value.trim());
+  await imported(result);
+});
+$('model-mode').addEventListener('change', () => { $('api-fields').hidden = $('model-mode').value !== 'api'; });
+$('model-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if ($('model-mode').value === 'api') {
+    if (!$('api-base').value.trim() || !$('api-model').value.trim()) {
+      return notice('请填写 API 地址和模型名称。',true);
+    }
+    provider = {mode:'api',base:$('api-base').value.trim(),model:$('api-model').value.trim(),key:$('api-key').value.trim()};
+  } else {
+    provider = {mode:'codex'};
+  }
+  $('api-key').value = '';
+  const name = provider.mode === 'api' ? '兼容 API' : 'Codex';
+  $('ai-button').textContent = '用 ' + name + ' 回答';
+  $('engine-hint').textContent = '本地检索支持中文关键词。' + name + ' 只接收本次命中的笔记片段。';
+  notice('接下来使用 ' + name + '。');
+});
+
+wireForm('ask-form', button => api('/api/ask',{
+  question:$('question').value, includeArchived:$('include-archived').checked, ai:button?.value === 'ai',provider,
+}), '正在查找相关笔记…', result => {
+  const block = $('ask-results');
+  block.replaceChildren();
+  if (!result.sources.length) {
+    block.append(element('p','没有找到相关笔记。可以换一组关键词，或先导入资料。','muted'));
+  } else {
+    if (result.answer) {
+      const box = element('div',null,'answer');
+      box.append(element('h2',(result.engine || 'Codex') + ' 回答'),citedAnswer(result.answer,result.sources));
+      block.append(box);
+    }
+    block.append(element('h2','相关原文'));
+    for (const note of result.sources) block.append(noteCard(note));
+  }
+  notice('');
+});
+
+async function runReview(all) {
+  if (reviewing) return;
+  reviewing = true; stopAfterBatch = false;
+  $('review-one').disabled = $('review-all').disabled = true;
+  $('review-stop').disabled = false;
+  $('review-stop').hidden = !all;
+  try {
+    let result;
+    do {
+      notice('正在阅读下一批笔记…');
+      result = await api('/api/review',{provider});
+      await statistics();
+      if (!$('results').hidden) await listNotes();
+    } while (all && !stopAfterBatch && result.processed > 0 && result.reviewed < result.total);
+    if (stopAfterBatch) notice('本批已保存。下次可从未整理的笔记继续。');
+    else if (result.reviewed === result.total) notice('全部笔记已整理。');
+    else notice('已整理 ' + result.processed + ' 条，可以继续下一批。');
+  } catch (error) { notice(error.message,true); }
+  finally {
+    reviewing = false;
+    $('review-one').disabled = $('review-all').disabled = false;
+    $('review-stop').hidden = true;
+  }
+}
+$('review-one').addEventListener('click',()=>runReview(false));
+$('review-all').addEventListener('click',()=>runReview(true));
+$('review-stop').addEventListener('click',()=>{stopAfterBatch = true; $('review-stop').disabled = true;});
+for (const [id, move] of [['previous',-1],['next',1],['filter',0]]) {
+  $(id).addEventListener(id === 'filter' ? 'change' : 'click',()=>{
+    page = move === 0 ? 0 : Math.max(0,page+move);
+    listNotes().catch(error => notice(error.message,true));
+  });
+}
+statistics().then(status=>{if (!status.total) notice('资料库还没有笔记，可以先导入 SQLite 或 Gitee 备份。');})
+  .catch(error=>notice(error.message,true));
+</script>
+</body>
+</html>

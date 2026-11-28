@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TODOL 回顾</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true">✓</span><span>TODOL <strong>回顾</strong></span></div>
+    <span class="local"><i></i>本机资料库</span>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav aria-label="页面">
+        <button type="button" data-panel="ask" class="selected">问笔记</button>
+        <button type="button" data-panel="review">整理历史</button>
+        <button type="button" data-panel="results">整理结果</button>
+        <button type="button" data-panel="sources">导入资料</button>
+      </nav>
+      <dl class="counts">
+        <div><dt>笔记</dt><dd id="total">—</dd></div>
+        <div><dt>已整理</dt><dd id="reviewed">—</dd></div>
+        <div><dt>精选</dt><dd id="kept">—</dd></div>
+      </dl>
+    </aside>
+    <main>
+      <div id="notice" role="status" aria-live="polite" hidden></div>
+      <section id="ask" class="panel">
+        <h1>问笔记</h1>
+        <p class="intro">在旧待办里找经验、复盘和当时的想法。</p>
+        <form id="ask-form" class="composer">
+          <label for="question">你想回顾什么？</label>
+          <textarea id="question" maxlength="1200" rows="3" placeholder="例如，我以前在整理资料时遇到过哪些问题？" required></textarea>
+          <div class="composer-footer">
+            <label class="check"><input id="include-archived" type="checkbox">包含低价值和过期记录</label>
+            <div class="actions">
+              <button type="submit" value="search" class="secondary">本地检索</button>
+              <button id="ai-button" type="submit" value="ai" class="primary">用 Codex 回答</button>
+            </div>
+          </div>
+        </form>
+        <p id="engine-hint" class="muted hint">本地检索支持中文关键词。Codex 只接收本次命中的笔记片段。</p>
+        <div id="ask-results" aria-live="polite"></div>
+      </section>
+      <section id="review" class="panel" hidden>
+        <h1>整理历史</h1>
+        <p id="review-intro" class="intro">用当前模型分批阅读全库。查看建议、手动改分类，再导出精选。</p>
+        <div class="card review-box">
+          <label for="progress">整理进度 <span id="progress-label"></span></label>
+          <progress id="progress" max="1" value="0"></progress>
+          <div class="actions wrap">
+            <button id="review-one" class="primary" type="button">整理下一批</button>
+            <button id="review-all" class="secondary" type="button">继续到读完</button>
+            <button id="review-stop" class="secondary" type="button" hidden>本批结束后停止</button>
+            <button id="show-results" class="secondary" type="button">查看整理结果</button>
+          </div>
+          <p class="muted">每批最多 80 条，长笔记较多时会减少条数。精选须有原文依据，原文始终可查。</p>
+          <p id="recheck-label" class="muted" hidden></p>
+        </div>
+      </section>
+      <section id="results" class="panel" hidden>
+        <h1>整理结果</h1>
+        <p class="intro">查看已整理的笔记、精选依据和待复核旧分类。</p>
+        <div class="table-head">
+          <label for="filter">笔记视图</label>
+          <select id="filter">
+            <option value="reviewed">全部已整理</option>
+            <option value="all">全部原文</option>
+            <option value="recheck">旧分类待复核</option>
+            <option value="current">最近导入的未完成</option>
+            <option value="kept">全部精选</option>
+            <option value="insight">深度思考</option>
+            <option value="experience">经验</option>
+            <option value="mistake">错误复盘</option>
+            <option value="expired">已过期</option>
+            <option value="transient">实时信息</option>
+            <option value="noise">低价值</option>
+            <option value="unsure">待判断</option>
+          </select>
+          <a href="/api/export" class="secondary link-button">导出精选 Markdown</a>
+        </div>
+        <div id="review-list"></div>
+        <div class="paging">
+          <button type="button" id="previous" class="secondary">上一页</button>
+          <span id="page-number"></span>
+          <button type="button" id="next" class="secondary">下一页</button>
+        </div>
+      </section>
+      <section id="sources" class="panel" hidden>
+        <h1>导入资料</h1>
+        <p class="intro">从 TODOL 的 SQLite 备份或 Gitee 日期文件建立本机索引。</p>
+        <form id="local-form" class="card source-form">
+          <h2>本地备份</h2>
+          <label for="local-path">SQLite 文件或备份目录的完整路径</label>
+          <input id="local-path" placeholder="E:\TODOL备份\TODOL_DATABASE.db" required>
+          <p class="muted">也可填含 finished 和 now 的文件夹。</p>
+          <button type="submit" class="primary">导入到本机</button>
+        </form>
+        <form id="gitee-form" class="card source-form">
+          <h2>Gitee 仓库</h2>
+          <label for="gitee-url">仓库 HTTPS 地址</label>
+          <input id="gitee-url" type="url" placeholder="https://gitee.com/账户/仓库" required>
+          <label for="gitee-branch">分支，可留空</label>
+          <input id="gitee-branch" placeholder="使用仓库默认分支">
+          <p class="muted">下载到 F 盘后索引。私有库使用本机 Git 已登录的凭据。</p>
+          <button type="submit" class="primary">下载并导入</button>
+        </form>
+        <form id="model-form" class="card source-form" autocomplete="off">
+          <h2>模型设置</h2>
+          <label for="model-mode">回答和整理使用的模型</label>
+          <select id="model-mode">
+            <option value="codex">Codex · 使用本机 ChatGPT 登录</option>
+            <option value="api">自备 OpenAI 兼容 API</option>
+          </select>
+          <div id="api-fields" class="source-form" hidden>
+            <label for="api-base">API 基础地址</label>
+            <input id="api-base" type="url" placeholder="https://api.openai.com/v1">
+            <label for="api-model">模型名称</label>
+            <input id="api-model" placeholder="填写服务商提供的模型名称">
+            <label for="api-key">API Key</label>
+            <input id="api-key" type="password" spellcheck="false" autocomplete="off">
+            <p class="muted">密钥仅在本次网页会话中使用。关闭或刷新页面后需要重新填写。</p>
+          </div>
+          <button type="submit" class="secondary">使用这个模型</button>
+        </form>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
