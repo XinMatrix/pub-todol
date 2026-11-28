@@ -19,7 +19,6 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.RecyclerView
 import com.todol.R
 import com.todol.User
-import com.todol.appearance.InterfaceStyle
 import com.todol.appearance.accentColor
 import com.todol.createSheetIfNotExists
 import com.todol.database.NoteAction
@@ -30,6 +29,7 @@ import com.todol.mainPage.activity.INPUT_SIZE_INDEX
 import com.todol.mainPage.activity.INPUT_SIZE_LIST
 import com.todol.mainPage.activity.THEME_INDEX
 import com.todol.queryDatabase
+import com.todol.startAnim
 import com.todol.sync.DailyBackup
 import com.todol.updateChild
 import com.todol.updateDayCheck
@@ -41,7 +41,7 @@ internal class MyListAdapter(
     private val table: String,
     private val rows: List<User>,
     private val pinMode: Boolean,
-    private val style: InterfaceStyle,
+    private val animateRows: Boolean,
     private val showStatus: (String) -> Unit,
     private val onChange: (String, NoteAction?) -> Unit,
     private val onChild: (User) -> Unit,
@@ -52,7 +52,10 @@ internal class MyListAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MyViewHolder =
         MyViewHolder(LayoutInflater.from(parent.context).inflate(R.layout.list_item, parent, false))
 
-    override fun onBindViewHolder(holder: MyViewHolder, position: Int) = holder.bind(rows[position])
+    override fun onBindViewHolder(holder: MyViewHolder, position: Int) {
+        holder.bind(rows[position])
+        if (animateRows) startAnim(context, holder.itemView, 1)
+    }
 
     inner class MyViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val editText: EditText = itemView.findViewById(R.id.ListItemET)
@@ -69,17 +72,12 @@ internal class MyListAdapter(
             editText.paintFlags = editText.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
             val completed = note.state == 1
             if (completed) editText.paintFlags = editText.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-            if (style == InterfaceStyle.CLASSIC) {
-                editText.setTextColor(if (completed) Color.GRAY else Color.BLACK)
-            } else {
-                val accent = style.accent(ContextCompat.getColor(context, accentColor(THEME_INDEX)))
-                editText.typeface = style.typeface
-                editText.setTextColor(if (completed) style.subdued else style.textColor)
-                editText.setHintTextColor(style.subdued)
-                editText.backgroundTintList = ColorStateList.valueOf(accent)
-                checkBox.buttonTintList = ColorStateList.valueOf(accent)
-                details.setTextColor(style.subdued)
-            }
+            val hidden = table == "SHORT" && note.dayCheck == "1"
+            val tint = ColorStateList.valueOf(ContextCompat.getColor(context, accentColor(THEME_INDEX)))
+            editText.backgroundTintList = tint
+            checkBox.buttonTintList = tint
+            editText.setTextColor(if (pinMode || completed || hidden) Color.GRAY else Color.BLACK)
+            editText.isEnabled = !pinMode
             editText.isFocusableInTouchMode = !pinMode && !completed
             editText.isFocusable = !pinMode && !completed
             checkBox.isChecked = !pinMode && completed
@@ -90,7 +88,6 @@ internal class MyListAdapter(
                 else -> "完成待办"
             }
 
-            val hidden = table == "SHORT" && note.dayCheck == "1"
             editText.setText(if (hidden) "点击查看" else note.data)
             fun active() = adapterPosition != RecyclerView.NO_POSITION &&
                 rows.getOrNull(adapterPosition)?.uid == note.uid
@@ -107,19 +104,21 @@ internal class MyListAdapter(
                 if (!focused || !active()) return@setOnFocusChangeListener
                 if (watcher == null && hidden) {
                     updateDayCheck(db, table, note.id, "0")
+                    startAnim(context, editText)
+                    editText.setTextColor(Color.BLACK)
                     editText.setText(note.data)
                     trackText()
                     dropKeyBoard(context, editText)
                 }
             }
 
-            details.text = if (note.child == 1) {
+            details.text = if (note.child == 1 && !pinMode) {
                 val children = queryDatabase(db, note.uid)
                 val pending = children.count { it.state == 0 }
                 when {
-                    children.isEmpty() -> "暂无子笔记"
-                    pending == 0 -> "子笔记已完成"
-                    else -> "$pending 条子笔记"
+                    children.isEmpty() -> "暂无\n笔记"
+                    pending == 0 -> "已完成\n所有笔记"
+                    else -> "$pending  条\n笔记"
                 }
             } else ""
             details.isVisible = details.text.isNotEmpty()

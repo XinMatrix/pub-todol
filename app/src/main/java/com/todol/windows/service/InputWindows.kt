@@ -5,7 +5,6 @@ import android.app.Service
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.PixelFormat
-import android.graphics.Typeface
 import android.os.*
 import android.view.*
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -222,7 +221,8 @@ class InputWindows : Service(), View.OnTouchListener {
     private fun updateEditActions() {
         val editing = activeEditor() != null
         topTV.isVisible = !editing
-        topTV.text = if (pinMode) "退出置顶" else "置顶"
+        topTV.text = if (pinMode) "完成" else "置顶"
+        topTV.contentDescription = if (pinMode) "完成置顶" else "置顶"
         copyTV.isVisible = editing
         pasteTV.isVisible = editing
     }
@@ -270,7 +270,8 @@ class InputWindows : Service(), View.OnTouchListener {
         topLL.isVisible = itemList.isNotEmpty()
         emptyLL.isVisible = itemList.isEmpty()
         recyclerView.adapter = MyListAdapter(
-            this, db, table, itemList, pinMode, style,
+            this, db, table, itemList, pinMode,
+            animateRows = !sameTable && !addCheck,
             showStatus = { showTextView.text = it },
             onChange = { uid, action ->
                 val status = when (action) {
@@ -453,13 +454,12 @@ class InputWindows : Service(), View.OnTouchListener {
         }
 
         val card = floatingView.findViewById<CardView>(R.id.inputWindowsCard)
-        card.radius = style.corner * resources.displayMetrics.density
+        card.radius = 20f * resources.displayMetrics.density
+        card.clipToOutline = true
         val controls = listOf(addTV, topTV, copyTV, pasteTV)
         for (action in controls) {
-            action.setTypeface(style.typeface, Typeface.NORMAL)
             action.textSize = 16f + (functionHeight - 30) * 0.4f
         }
-        showTextView.typeface = style.typeface
         if (style == InterfaceStyle.CLASSIC) {
             topLL.background = null
             emptyLL.background = null
@@ -475,7 +475,6 @@ class InputWindows : Service(), View.OnTouchListener {
             (emptyLL.getChildAt(0) as TextView).setTextColor(style.textColor)
             controls.forEach { it.setTextColor(style.textColor) }
             showTextView.setTextColor(style.textColor)
-            completionSweep.background = style.completion(chosen)
             card.setCardBackgroundColor(style.surfaceColor)
         }
 

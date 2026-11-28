@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.view.LayoutInflater
@@ -23,9 +22,6 @@ import android.widget.LinearLayout
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import com.todol.R
-import com.todol.appearance.InterfaceStyle
-import com.todol.appearance.WindowArea
-import com.todol.appearance.accentColor
 import com.todol.database.MyDatabaseHelper
 import com.todol.mainPage.activity.FLOATING_MOVE_X
 import com.todol.mainPage.activity.FLOATING_MOVE_Y
@@ -137,21 +133,6 @@ class FloatingBallService : Service(), View.OnTouchListener {
             5 -> imageView.setImageResource(R.drawable.shape_blue)
             6 -> imageView.setImageResource(R.drawable.shape_purple)
             else -> imageView.setImageResource(R.drawable.shape_dark)
-        }
-
-        val style = InterfaceStyle.current(this)
-        if (style == InterfaceStyle.CLASSIC) {
-            imageView.clipToOutline = false
-            imageView.background = null
-        } else {
-            val chosen = getColor(accentColor(THEME_INDEX))
-            imageView.background = GradientDrawable().apply {
-                setColor(style.surfaceColor)
-                cornerRadius = style.corner * resources.displayMetrics.density
-                setStroke(2, style.accent(chosen))
-            }
-            imageView.clipToOutline = true
-            imageView.setImageDrawable(style.background(this, WindowArea.CONTENT, chosen))
         }
 
         SERVICE_RUNNING_CHECK = true

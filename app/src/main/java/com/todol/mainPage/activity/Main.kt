@@ -13,7 +13,6 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.util.Log
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -36,8 +35,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.todol.BaseActivity
 import com.todol.appearance.InterfaceStyle
 import com.todol.appearance.ThemePickerActivity
-import com.todol.appearance.WindowArea
-import com.todol.appearance.accentColor
 import com.todol.R
 import com.todol.ShowInfo
 import com.todol.User
@@ -226,31 +223,6 @@ class Main : BaseActivity() {
         val label = findViewById<TextView>(R.id.mainStyleTV)
         label.text = "界面主题 · ${style.label}"
         label.setOnClickListener { themePicker.launch(Intent(this, ThemePickerActivity::class.java)) }
-        val header = findViewById<View>(R.id.mainTopLL)
-        val card = findViewById<CardView>(R.id.mainSearchCard)
-        val search = findViewById<EditText>(R.id.mainSearchET)
-        if (style == InterfaceStyle.CLASSIC) {
-            header.setBackgroundColor(themeColor(R.attr.myFirstColor))
-            card.setCardBackgroundColor(themeColor(R.attr.myBackgroundColor))
-            card.radius = 20f * resources.displayMetrics.density
-            val text = themeColor(R.attr.myTextColor)
-            search.setTextColor(text)
-            search.setHintTextColor(text)
-            search.typeface = android.graphics.Typeface.DEFAULT
-        } else {
-            header.background = style.background(this, WindowArea.TOOLS, getColor(accentColor(THEME_INDEX)))
-            card.setCardBackgroundColor(style.surfaceColor)
-            card.radius = style.corner * resources.displayMetrics.density
-            search.setTextColor(style.textColor)
-            search.setHintTextColor(style.subdued)
-            search.typeface = style.typeface
-        }
-    }
-
-    private fun themeColor(attribute: Int): Int {
-        val value = TypedValue()
-        theme.resolveAttribute(attribute, value, true)
-        return if (value.resourceId == 0) value.data else getColor(value.resourceId)
     }
 
     @RequiresApi(Build.VERSION_CODES.R)

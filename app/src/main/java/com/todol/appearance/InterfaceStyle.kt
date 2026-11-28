@@ -1,64 +1,43 @@
 package com.todol.appearance
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.Rect
-import android.graphics.RectF
-import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import androidx.core.graphics.ColorUtils
-import com.todol.R
-import kotlin.math.roundToInt
 
-internal enum class WindowArea(val artwork: Int) {
-    CONTENT(R.drawable.theme_content_art),
-    TOOLS(R.drawable.theme_tools_art),
-    TRAY(R.drawable.theme_tray_art),
-}
+internal enum class WindowArea { CONTENT, TOOLS, TRAY }
 
 internal enum class InterfaceStyle(
-    val key: String, val label: String, val description: String, val tile: Int,
-    private val backdrop: Int, private val ink: Int, private val light: Int, val corner: Float,
+    val key: String, val label: String, val description: String, val surfaceColor: Int,
 ) {
-    CLASSIC("classic", "简洁", "浅底、原版线条", -1, 0xFFF2F7F5.toInt(), 0xFF172D32.toInt(), 0xFF166B5A.toInt(), 20f),
-    PIXEL("pixel", "像素游戏", "方角、复古网格", -1, 0xFF1F1730.toInt(), 0xFFFFEDDA.toInt(), 0xFFE8ACFF.toInt(), 0f),
-    ORBIT("orbit", "星轨控制台", "轨道底图、冷光仪表、星芒托盘", 0, 0xFF071625.toInt(), 0xFFE7F5FF.toInt(), 0xFF9BE4FF.toInt(), 9f),
-    WINTER("winter", "圣诞冬夜", "落雪松林、红木面板、金灯托盘", 1, 0xFF10251E.toInt(), 0xFFFFF4DE.toInt(), 0xFFF7D8A3.toInt(), 16f),
-    CREST("crest", "蓝金竞技场", "蓝晶底纹、雕刻黄铜、徽记托盘", 2, 0xFF141A2E.toInt(), 0xFFFFF0D2.toInt(), 0xFFF5CA81.toInt(), 8f),
-    TERMINAL("terminal", "矩阵终端", "绿色符号雨、CRT 条纹、霓虹托盘", 3, 0xFF07190F.toInt(), 0xFFD4FCE4.toInt(), 0xFF74F2A4.toInt(), 3f);
+    CLASSIC("classic", "简洁", "原版待办区", 0xFFF2F7F5.toInt()),
+    RETRO("retro", "复古", "素色纸面，边角纹理", 0xFFF7F2E8.toInt());
 
-    val surfaceColor: Int get() = backdrop
-    val textColor: Int get() = ink
-    val subdued: Int get() = ColorUtils.blendARGB(ink, backdrop, 0.28f)
-    val typeface: Typeface
-        get() = when (this) {
-            PIXEL, TERMINAL -> Typeface.MONOSPACE
-            CREST -> Typeface.SERIF
-            else -> Typeface.DEFAULT
+    val textColor: Int get() = Color.BLACK
+    val subdued: Int get() = Color.GRAY
+
+    fun background(context: Context, area: WindowArea, accent: Int): Drawable {
+        if (this == CLASSIC) {
+            return ColorDrawable(when (area) {
+                WindowArea.CONTENT -> surfaceColor
+                WindowArea.TOOLS -> ColorUtils.blendARGB(surfaceColor, accent, 0.16f)
+                WindowArea.TRAY -> accent
+            })
         }
-
-    fun accent(chosenColor: Int): Int = ColorUtils.blendARGB(light, chosenColor, 0.15f)
-    fun background(context: Context, area: WindowArea, accent: Int): Drawable =
-        Material(this, area, backdrop, this.accent(accent), if (tile >= 0) Art.bitmap(context, area) else null)
-
-    fun completion(accent: Int): Drawable =
-        GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(Color.TRANSPARENT, ColorUtils.setAlphaComponent(this.accent(accent), 165), Color.TRANSPARENT),
-        )
+        return RetroPanel(area, surfaceColor, accent, context.resources.displayMetrics.density)
+    }
 
     companion object {
         private const val PREF = "interfaceStyle"
-        fun current(context: Context): InterfaceStyle {
-            val selected = prefs(context).getString(PREF, null)
-            return values().firstOrNull { it.key == selected } ?: CLASSIC
+
+        fun current(context: Context): InterfaceStyle = when (prefs(context).getString(PREF, null)) {
+            "retro", "pixel" -> RETRO
+            else -> CLASSIC
         }
 
         fun save(context: Context, style: InterfaceStyle) {
@@ -69,74 +48,62 @@ internal enum class InterfaceStyle(
     }
 }
 
-private object Art {
-    private val images = mutableMapOf<WindowArea, Bitmap>()
-    fun bitmap(context: Context, area: WindowArea): Bitmap =
-        images.getOrPut(area) {
-            val options = BitmapFactory.Options().apply { inSampleSize = 2 }
-            BitmapFactory.decodeResource(context.resources, area.artwork, options)
-        }
-}
-
-private class Material(
-    private val style: InterfaceStyle,
-    private val area: WindowArea,
-    private val backdrop: Int,
-    private val accent: Int,
-    private val bitmap: Bitmap?,
+private class RetroPanel(
+    private val area: WindowArea, paper: Int, accent: Int, private val density: Float,
 ) : Drawable() {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val source = Rect()
-    private val target = RectF()
-
-    override fun onBoundsChange(bounds: Rect) {
-        target.set(bounds)
-        val art = bitmap ?: return
-        if (bounds.isEmpty) return
-        val tileWidth = art.width / 2
-        val tileHeight = art.height / 2
-        val x = style.tile % 2 * tileWidth
-        val y = style.tile / 2 * tileHeight
-        if (area != WindowArea.CONTENT) {
-            source.set(x + 2, y + tileHeight / 5, x + tileWidth - 2, y + tileHeight * 4 / 5)
-            return
-        }
-        val ratio = bounds.width().toFloat() / bounds.height()
-        val width = minOf(tileWidth - 4, ((tileHeight - 4) * ratio).roundToInt()).coerceAtLeast(1)
-        val height = minOf(tileHeight - 4, ((tileWidth - 4) / ratio).roundToInt()).coerceAtLeast(1)
-        val left = x + (tileWidth - width) / 2
-        val top = y + (tileHeight - height) / 2
-        source.set(left, top, left + width, top + height)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fill = when (area) {
+        WindowArea.CONTENT -> paper
+        WindowArea.TOOLS -> ColorUtils.blendARGB(paper, accent, 0.17f)
+        WindowArea.TRAY -> ColorUtils.blendARGB(paper, accent, 0.65f)
     }
+    private val trim = ColorUtils.blendARGB(fill, ColorUtils.blendARGB(accent, Color.BLACK, 0.2f), 0.55f)
+    private var drawableAlpha = 255
 
     override fun draw(canvas: Canvas) {
-        paint.color = backdrop
-        canvas.drawRect(target, paint)
-        if (bitmap != null) {
-            paint.alpha = when (area) {
-                WindowArea.CONTENT -> 85
-                WindowArea.TOOLS -> 185
-                WindowArea.TRAY -> 212
-            }
-            canvas.drawBitmap(bitmap, source, target, paint)
-        } else if (style == InterfaceStyle.PIXEL) {
-            val step = (bounds.width() / 32).coerceAtLeast(5)
-            paint.color = ColorUtils.setAlphaComponent(accent, if (area == WindowArea.CONTENT) 19 else 51)
-            for (i in 0 until bounds.width() step step) {
-                val x = target.left + i
-                val y = target.top + if (i / step % 2 == 0) 3 else 7
-                canvas.drawRect(x, y, x + step / 2, y + step / 3, paint)
-                if (area == WindowArea.TOOLS) canvas.drawRect(x, target.bottom - 5, x + step / 2, target.bottom - 2, paint)
-            }
+        if (bounds.isEmpty) return
+        paint.color = fill
+        paint.alpha = drawableAlpha
+        canvas.drawRect(bounds, paint)
+        paint.color = trim
+        paint.alpha = drawableAlpha
+        val inset = 7f * density
+        val length = minOf(13f * density, bounds.width() * 0.08f, bounds.height() * 0.32f)
+        if (length <= 0 || bounds.height() < inset * 2) return
+        fun corner(x: Float, y: Float, dx: Int, dy: Int) {
+            canvas.save()
+            canvas.translate(x, y)
+            canvas.scale(dx.toFloat(), dy.toFloat())
+            val stroke = density
+            canvas.drawRect(0f, 0f, length, stroke, paint)
+            canvas.drawRect(0f, 0f, stroke, length, paint)
+            canvas.drawRect(3 * stroke, 3 * stroke, 5 * stroke, 5 * stroke, paint)
+            canvas.restore()
         }
-        if (area != WindowArea.CONTENT && style != InterfaceStyle.CLASSIC) {
-            paint.color = ColorUtils.setAlphaComponent(accent, 138)
-            canvas.drawRect(target.left, target.top, target.right, target.top + 1.3f, paint)
+        val left = bounds.left + inset
+        val right = bounds.right - inset
+        val top = bounds.top + inset
+        val bottom = bounds.bottom - inset
+        if (area != WindowArea.TRAY) {
+            corner(left, top, 1, 1)
+            corner(right, top, -1, 1)
+        }
+        if (area != WindowArea.TOOLS) {
+            corner(left, bottom, 1, -1)
+            corner(right, bottom, -1, -1)
         }
     }
 
-    override fun setAlpha(alpha: Int) = Unit
-    override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
+    override fun setAlpha(alpha: Int) {
+        drawableAlpha = alpha
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        paint.colorFilter = colorFilter
+        invalidateSelf()
+    }
+
     @Deprecated("Deprecated in Android")
-    override fun getOpacity(): Int = PixelFormat.OPAQUE
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }

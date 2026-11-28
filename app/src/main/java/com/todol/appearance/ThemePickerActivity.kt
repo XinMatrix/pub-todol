@@ -102,14 +102,13 @@ class ThemePickerActivity : AppCompatActivity() {
 
     private fun renderPreview(previous: InterfaceStyle) {
         val accent = getColor(accentColor(THEME_INDEX))
-        surface.radius = selected.corner * resources.displayMetrics.density
+        surface.radius = 20f * resources.displayMetrics.density
         content.background = selected.background(this, WindowArea.CONTENT, accent)
         tools.background = selected.background(this, WindowArea.TOOLS, accent)
         tray.background = selected.background(this, WindowArea.TRAY, accent)
         content.setTextColor(selected.textColor)
-        tools.setTextColor(selected.accent(accent))
+        tools.setTextColor(selected.textColor)
         tray.setTextColor(selected.subdued)
-        for (element in listOf(content, tools, tray)) element.typeface = selected.typeface
         apply.isEnabled = selected != previous
     }
 
