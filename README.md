@@ -4,6 +4,8 @@
 
 > A floating-window note app for Android. Tap to write, tap again to vanish — one motion, no app switching.
 
+[Android 4.0.7 下载](https://github.com/XinMatrix/pub-todol/releases/tag/v4.0.7) · **[TODOL 回顾网页源码](tools/todol-memory/)** · [在线模拟演示](https://xinmatrix.github.io/pub-todol/demo/) · [演示页源码](docs/demo/index.html)
+
 TODOL 是我（陈鑫 / XinMatrix）在大二（2023 年 5 月）用 Kotlin 手写的 Android 应用，从写下第一行代码起，我几乎每天用它记录待办与灵感，一直用到今天。它没赚过一分钱，但是我最成功的作品 —— 因为它解决的不是"记什么"，而是**记录的阻力**。
 
 > **关于「手写」**：2023 年 5 月我开工时，ChatGPT 已发布半年、Copilot 已上线一年，我确实在用它们 —— 但只是卡壳时把报错贴进去问一句。那时候的 AI 读不了项目、出错率高，也没人习惯拿它写代码，认识它是个渐进的过程。所以这个 App 的绝大部分代码是我一个字母一个字母敲的；当年的开发笔记里那句「感谢ChatGPT」也原样留在仓库里（`app/src/main/Bug`），就是悬浮窗弹不出输入法那个卡点。
