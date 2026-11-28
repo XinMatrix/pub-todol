@@ -48,13 +48,26 @@ internal object TodolSync {
         jobs.cancel(JOB_ID)
     }
 
+    fun verifyAccess(context: Context) {
+        val config = GiteeConfig(context)
+        val target = config.target()
+        privateBranch(target)
+        config.confirmAccess(target)
+    }
+
+    fun errorMessage(failure: Throwable): String = failure.message?.takeIf {
+        it in setOf("请先配置 Gitee 备份", "请使用私有仓库备份待办",
+            "无法访问该 Gitee 仓库，请检查地址和令牌", "仓库正在更新，稍后可重试",
+            "仓库拒绝写入，请检查令牌和分支权限", "备份路径有同名文件，请先在 Gitee 中移开该文件")
+    } ?: "尚未完成，请检查网络和仓库权限后重试"
+
     @Synchronized
     fun backup(context: Context): String {
         val config = GiteeConfig(context)
         val target = config.target()
         val today = LocalDate.now()
         val rows = MyDatabaseHelper(context).use { DailyBackup.currentRows(it.writableDatabase) }
-        val message = upload(context, target, today, BackupDocuments.render(today, rows))
+        val message = upload(context, target, today, rows)
         if (config.repository == target.repository && config.automatic) {
             // A manual upload includes today's data. Do not replace it with yesterday's state.
             config.cover(today.minusDays(1))
@@ -75,19 +88,25 @@ internal object TodolSync {
                 config.lastWriteDay ?: started, through)
         } ?: return null
         val (date, rows) = captured
-        val message = upload(context, target, date, BackupDocuments.render(date, rows))
+        val message = upload(context, target, date, rows)
         if (config.repository == target.repository && config.automatic) config.cover(date)
         return message
     }
 
-    private fun upload(context: Context, target: GiteeTarget, day: LocalDate, files: Map<String, ByteArray>): String {
+    private fun upload(context: Context, target: GiteeTarget, day: LocalDate, rows: Map<String, List<com.todol.User>>): String {
         val branch = privateBranch(target)
+        val files = BackupDocuments.render(day, rows)
         val directory = File.createTempFile("todol-git-", null, context.cacheDir).apply {
             check(delete() && mkdir())
         }
         try {
             val credentials = UsernamePasswordCredentialsProvider("oauth2", target.token)
             val written = TodolGitBackup.push(directory, target.url, branch, credentials, files, target.installation)
+            val config = GiteeConfig(context)
+            if (config.repository == target.repository) {
+                BackupReceipt.record(context, target, day, rows)
+                config.confirmAccess(target)
+            }
             val time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
             return if (written) "$time · 已备份截至 $day" else "$time · 仓库已是最新"
         } finally {
@@ -129,7 +148,7 @@ class TodolSyncJob : JobService() {
             val result = runCatching { TodolSync.backupDaily(applicationContext) }
             if (!Thread.currentThread().isInterrupted) {
                 result.getOrNull()?.let(config::status)
-                if (result.isFailure) config.status("每日备份失败，稍后重试")
+                result.exceptionOrNull()?.let { config.status("每日备份失败 · " + TodolSync.errorMessage(it)) }
                 jobFinished(params, result.isFailure)
                 if (result.isSuccess) {
                     Handler(Looper.getMainLooper()).postDelayed({ TodolSync.schedule(applicationContext, afterRun = true) }, 1_000)

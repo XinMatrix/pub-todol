@@ -5,17 +5,22 @@ import android.app.Service
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.os.*
 import android.view.*
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.Animation
 import android.view.animation.TranslateAnimation
 import android.widget.*
+import androidx.cardview.widget.CardView
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.todol.*
+import com.todol.appearance.InterfaceStyle
+import com.todol.appearance.WindowArea
+import com.todol.appearance.accentColor
 import com.todol.database.MyDatabaseHelper
 import com.todol.database.NoteAction
 import com.todol.sync.DailyBackup
@@ -77,6 +82,7 @@ class InputWindows : Service(), View.OnTouchListener {
     private lateinit var listLayout: LinearLayoutManager
     private var displayedTable: String? = null
     private var pinMode = false
+    private var style = InterfaceStyle.CLASSIC
 
     private lateinit var touchLL: LinearLayout
 
@@ -264,7 +270,7 @@ class InputWindows : Service(), View.OnTouchListener {
         topLL.isVisible = itemList.isNotEmpty()
         emptyLL.isVisible = itemList.isEmpty()
         recyclerView.adapter = MyListAdapter(
-            this, db, table, itemList, pinMode,
+            this, db, table, itemList, pinMode, style,
             showStatus = { showTextView.text = it },
             onChange = { uid, action ->
                 val status = when (action) {
@@ -341,7 +347,9 @@ class InputWindows : Service(), View.OnTouchListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         setLLHeight(this, TOUCH_HEIGHT_LIST[TOUCH_HEIGHT_INDEX], touchLL)
-        setLLHeight(this, BUTTON_HEIGHT_LIST[BUTTON_HEIGHT_INDEX], addAndTopLL)
+        val functionHeight = BUTTON_HEIGHT_LIST[BUTTON_HEIGHT_INDEX]
+        setLLHeight(this, functionHeight, addAndTopLL)
+        style = InterfaceStyle.current(this)
 
         run { //重定义主题
             val colorIdList = when (THEME_INDEX) {
@@ -442,6 +450,33 @@ class InputWindows : Service(), View.OnTouchListener {
             }
             showTextView.setTextColor(resources.getColor(colorIdList[4], theme))
             touchLL.setBackgroundColor(resources.getColor(colorIdList[5], theme))
+        }
+
+        val card = floatingView.findViewById<CardView>(R.id.inputWindowsCard)
+        card.radius = style.corner * resources.displayMetrics.density
+        val controls = listOf(addTV, topTV, copyTV, pasteTV)
+        for (action in controls) {
+            action.setTypeface(style.typeface, Typeface.NORMAL)
+            action.textSize = 16f + (functionHeight - 30) * 0.4f
+        }
+        showTextView.typeface = style.typeface
+        if (style == InterfaceStyle.CLASSIC) {
+            topLL.background = null
+            emptyLL.background = null
+            card.setCardBackgroundColor(getColor(R.color.todo_surface))
+            (emptyLL.getChildAt(0) as TextView).setTextColor(getColor(R.color.todo_muted))
+        } else {
+            val chosen = getColor(accentColor(THEME_INDEX))
+            val content = style.background(this, WindowArea.CONTENT, chosen)
+            topLL.background = content
+            emptyLL.background = style.background(this, WindowArea.CONTENT, chosen)
+            addAndTopLL.background = style.background(this, WindowArea.TOOLS, chosen)
+            touchLL.background = style.background(this, WindowArea.TRAY, chosen)
+            (emptyLL.getChildAt(0) as TextView).setTextColor(style.textColor)
+            controls.forEach { it.setTextColor(style.textColor) }
+            showTextView.setTextColor(style.textColor)
+            completionSweep.background = style.completion(chosen)
+            card.setCardBackgroundColor(style.surfaceColor)
         }
 
         INPUT_WINDOWS_RUNNING_CHECK = true

@@ -2,7 +2,9 @@ package com.todol.windows.adapter
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
 import android.database.sqlite.SQLiteDatabase
+import android.graphics.Color
 import android.graphics.Paint
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -17,6 +19,8 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.RecyclerView
 import com.todol.R
 import com.todol.User
+import com.todol.appearance.InterfaceStyle
+import com.todol.appearance.accentColor
 import com.todol.createSheetIfNotExists
 import com.todol.database.NoteAction
 import com.todol.database.applyNoteAction
@@ -24,6 +28,7 @@ import com.todol.database.moveNoteBetweenLists
 import com.todol.dropKeyBoard
 import com.todol.mainPage.activity.INPUT_SIZE_INDEX
 import com.todol.mainPage.activity.INPUT_SIZE_LIST
+import com.todol.mainPage.activity.THEME_INDEX
 import com.todol.queryDatabase
 import com.todol.sync.DailyBackup
 import com.todol.updateChild
@@ -36,6 +41,7 @@ internal class MyListAdapter(
     private val table: String,
     private val rows: List<User>,
     private val pinMode: Boolean,
+    private val style: InterfaceStyle,
     private val showStatus: (String) -> Unit,
     private val onChange: (String, NoteAction?) -> Unit,
     private val onChild: (User) -> Unit,
@@ -63,7 +69,17 @@ internal class MyListAdapter(
             editText.paintFlags = editText.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
             val completed = note.state == 1
             if (completed) editText.paintFlags = editText.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-            editText.setTextColor(ContextCompat.getColor(context, if (completed) R.color.todo_muted else R.color.todo_ink))
+            if (style == InterfaceStyle.CLASSIC) {
+                editText.setTextColor(if (completed) Color.GRAY else Color.BLACK)
+            } else {
+                val accent = style.accent(ContextCompat.getColor(context, accentColor(THEME_INDEX)))
+                editText.typeface = style.typeface
+                editText.setTextColor(if (completed) style.subdued else style.textColor)
+                editText.setHintTextColor(style.subdued)
+                editText.backgroundTintList = ColorStateList.valueOf(accent)
+                checkBox.buttonTintList = ColorStateList.valueOf(accent)
+                details.setTextColor(style.subdued)
+            }
             editText.isFocusableInTouchMode = !pinMode && !completed
             editText.isFocusable = !pinMode && !completed
             checkBox.isChecked = !pinMode && completed

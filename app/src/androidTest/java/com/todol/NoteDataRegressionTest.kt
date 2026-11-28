@@ -116,7 +116,7 @@ class NoteDataRegressionTest {
         val previous = java.time.LocalDate.of(2026, 11, 20)
         val today = previous.plusDays(1)
         try {
-            config.save("example/temporary", "synthetic-test-token", true)
+            config.save("example/temporary", "synthetic-test-token")
             config.startDailyTracking(previous)
             temporaryDb { db ->
                 add(db, "fixture", "昨天的内容")
@@ -130,6 +130,40 @@ class NoteDataRegressionTest {
             }
         } finally {
             config.clear()
+            folder.deleteRecursively()
+        }
+    }
+    @Test
+    fun savedTokenKeepsAutomaticOnAndReceiptDetectsChangedNotes() {
+        val folder = File(context.cacheDir, "backup-overview-test").apply { mkdirs() }
+        val isolated = object : android.content.ContextWrapper(context) {
+            override fun getNoBackupFilesDir(): File = folder
+            override fun getSharedPreferences(name: String, mode: Int) =
+                super.getSharedPreferences("backup-overview-test-$name", mode)
+        }
+        val cfg = com.todol.sync.GiteeConfig(isolated)
+        val whenBackedUp = java.time.LocalDate.of(2026, 11, 21)
+        try {
+            cfg.save("example/backup-status", "synthetic-test-token")
+            isolated.getSharedPreferences("todol_gitee", 0).edit().putBoolean("automatic", false).commit()
+            val reopened = com.todol.sync.GiteeConfig(isolated)
+            assertTrue(reopened.automatic)
+            com.todol.sync.TodolSync.schedule(isolated)
+            val jobs = isolated.getSystemService(android.app.job.JobScheduler::class.java)
+            assertTrue(jobs.getPendingJob(com.todol.sync.TodolSync.JOB_ID) != null)
+            temporaryDb { db ->
+                add(db, "tracked", "上一版正文")
+                val before = mapOf("SHORT" to queryDatabase(db, "SHORT"))
+                val beforeReceipt = com.todol.sync.BackupReceipt.fingerprints(before)
+                com.todol.sync.BackupReceipt.record(isolated, reopened.target(), whenBackedUp, before)
+                assertTrue(File(folder, "todol-gitee-receipt.json").isFile)
+                updateInputData(db, "SHORT", queryDatabase(db, "SHORT").single().id, "后来我修改了")
+                val after = com.todol.sync.BackupReceipt.fingerprints(mapOf("SHORT" to queryDatabase(db, "SHORT")))
+                assertTrue(beforeReceipt.getValue("tracked") != after.getValue("tracked"))
+            }
+        } finally {
+            com.todol.sync.TodolSync.cancel(isolated)
+            cfg.clear()
             folder.deleteRecursively()
         }
     }

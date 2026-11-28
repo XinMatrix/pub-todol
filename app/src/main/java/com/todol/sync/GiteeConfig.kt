@@ -19,9 +19,21 @@ internal data class GiteeTarget(val repository: String, val token: String, val i
 internal class GiteeConfig(context: Context) {
     private val prefs = context.getSharedPreferences("todol_gitee", Context.MODE_PRIVATE)
     val repository: String get() = prefs.getString("repository", "").orEmpty()
-    val automatic: Boolean get() = prefs.getBoolean("automatic", false)
+    val automatic: Boolean get() = hasToken && repository.isNotEmpty()
     val hasToken: Boolean get() = prefs.contains("token")
+    val installation: String? get() = prefs.getString("installation", null)
+    val verified: Boolean get() = automatic && prefs.getString("verifiedRepository", null) == repository
     val lastStatus: String get() = prefs.getString("lastStatus", "").orEmpty()
+
+    fun observe(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) =
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+
+    fun stopObserving(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) =
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+
+    fun confirmAccess(target: GiteeTarget) {
+        if (target.repository == repository) prefs.edit().putString("verifiedRepository", repository).apply()
+    }
 
     val lastWriteDay: LocalDate? get() = date("dailyWrite")
     val coveredThrough: LocalDate? get() = date("dailyCovered")
@@ -49,19 +61,20 @@ internal class GiteeConfig(context: Context) {
         prefs.edit().putString("lastStatus", message).apply()
     }
 
-    fun save(address: String, token: String, enableAutomatic: Boolean) {
+    fun save(address: String, token: String) {
         val repo = address.trim().removePrefix("https://gitee.com/").trimEnd('/').removeSuffix(".git")
         require(Regex("[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*").matches(repo)) {
             "请输入 Gitee 仓库地址，例如 owner/repo"
         }
         val secret = token.trim()
         require(secret.isNotEmpty() || repository == repo && hasToken) { "请填写该仓库的访问令牌" }
-        val edit = prefs.edit().putString("repository", repo).putBoolean("automatic", enableAutomatic)
-        if (!enableAutomatic || !automatic || repository != repo) {
+        val edit = prefs.edit().putString("repository", repo).remove("automatic")
+        if (repository != repo) edit.remove("lastStatus").remove("verifiedRepository")
+        if (!automatic || repository != repo) {
             edit.remove("dailyStart").remove("dailyWrite").remove("dailyCovered")
         }
         if (!prefs.contains("installation")) edit.putString("installation", UUID.randomUUID().toString())
-        if (secret.isNotEmpty()) edit.putString("token", encrypt(secret))
+        if (secret.isNotEmpty()) edit.putString("token", encrypt(secret)).remove("verifiedRepository")
         check(edit.commit()) { "无法保存设置" }
     }
 
@@ -75,7 +88,7 @@ internal class GiteeConfig(context: Context) {
         // Keep the installation ID so reconnecting the same repo updates the same note paths.
         prefs.edit().remove("repository").remove("token").remove("lastStatus")
             .remove("dailyStart").remove("dailyWrite").remove("dailyCovered")
-            .putBoolean("automatic", false).apply()
+            .remove("automatic").remove("verifiedRepository").apply()
     }
 
     private fun key(): SecretKey {

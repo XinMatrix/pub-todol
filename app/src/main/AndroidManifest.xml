@@ -45,6 +45,7 @@
             android:name=".mainPage.activity.Second"
             android:exported="false" />
 
+        <activity android:name=".appearance.ThemePickerActivity" android:exported="false" />
         <activity android:name=".sync.GiteeSettingsActivity" android:exported="false" />
         <service
             android:name=".sync.TodolSyncJob"

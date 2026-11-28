@@ -28,6 +28,7 @@
                 android:src="@drawable/ic_info" />
 
             <androidx.cardview.widget.CardView
+                android:id="@+id/mainSearchCard"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_marginTop="8dp"
@@ -830,6 +831,26 @@
 
             </androidx.cardview.widget.CardView>
 
+            <androidx.cardview.widget.CardView
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginStart="15dp"
+                android:layout_marginTop="15dp"
+                android:layout_marginEnd="15dp"
+                app:cardBackgroundColor="?attr/myFirstColor"
+                app:cardCornerRadius="15dp">
+
+                <TextView
+                    android:id="@+id/mainStyleTV"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="start|center_vertical"
+                    android:paddingHorizontal="15dp"
+                    android:text="界面主题"
+                    android:textColor="?attr/myTextColor"
+                    android:textSize="18sp" />
+            </androidx.cardview.widget.CardView>
             <!--        输入窗口位置复原-->
             <androidx.cardview.widget.CardView
                 android:id="@+id/mainResetInputWindowsPositionCV"

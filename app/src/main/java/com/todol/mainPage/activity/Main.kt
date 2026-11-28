@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.util.Log
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -33,6 +34,10 @@ import androidx.drawerlayout.widget.DrawerLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.todol.BaseActivity
+import com.todol.appearance.InterfaceStyle
+import com.todol.appearance.ThemePickerActivity
+import com.todol.appearance.WindowArea
+import com.todol.appearance.accentColor
 import com.todol.R
 import com.todol.ShowInfo
 import com.todol.User
@@ -204,6 +209,50 @@ class Main : BaseActivity() {
 
     private lateinit var contactMeTV: TextView
 
+    private val themePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == RESULT_OK) {
+            showAppearance()
+            if (Settings.canDrawOverlays(this)) {
+                when {
+                    INPUT_WINDOWS_RUNNING_CHECK -> startService(Intent(this, InputWindows::class.java))
+                    SERVICE_RUNNING_CHECK -> startService(Intent(this, FloatingBallService::class.java))
+                }
+            }
+        }
+    }
+
+    private fun showAppearance() {
+        val style = InterfaceStyle.current(this)
+        val label = findViewById<TextView>(R.id.mainStyleTV)
+        label.text = "界面主题 · ${style.label}"
+        label.setOnClickListener { themePicker.launch(Intent(this, ThemePickerActivity::class.java)) }
+        val header = findViewById<View>(R.id.mainTopLL)
+        val card = findViewById<CardView>(R.id.mainSearchCard)
+        val search = findViewById<EditText>(R.id.mainSearchET)
+        if (style == InterfaceStyle.CLASSIC) {
+            header.setBackgroundColor(themeColor(R.attr.myFirstColor))
+            card.setCardBackgroundColor(themeColor(R.attr.myBackgroundColor))
+            card.radius = 20f * resources.displayMetrics.density
+            val text = themeColor(R.attr.myTextColor)
+            search.setTextColor(text)
+            search.setHintTextColor(text)
+            search.typeface = android.graphics.Typeface.DEFAULT
+        } else {
+            header.background = style.background(this, WindowArea.TOOLS, getColor(accentColor(THEME_INDEX)))
+            card.setCardBackgroundColor(style.surfaceColor)
+            card.radius = style.corner * resources.displayMetrics.density
+            search.setTextColor(style.textColor)
+            search.setHintTextColor(style.subdued)
+            search.typeface = style.typeface
+        }
+    }
+
+    private fun themeColor(attribute: Int): Int {
+        val value = TypedValue()
+        theme.resolveAttribute(attribute, value, true)
+        return if (value.resourceId == 0) value.data else getColor(value.resourceId)
+    }
+
     @RequiresApi(Build.VERSION_CODES.R)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -211,6 +260,7 @@ class Main : BaseActivity() {
         initViews()
         initListeners()
         initGlobalData()
+        showAppearance()
 
         //YYDS 原来可以直接在这里启动
         //监听屏幕方向变化
