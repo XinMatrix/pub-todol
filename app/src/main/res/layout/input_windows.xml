@@ -1,8 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
 <androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    app:cardCornerRadius="20dp">
+    android:layout_height="match_parent"
+    app:cardBackgroundColor="@color/todo_surface"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="8dp">
 
     <LinearLayout
         android:id="@+id/inputWindowsLL"
@@ -10,21 +13,21 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!--        空显示-->
         <LinearLayout
             android:id="@+id/inputWindowsEmptyLL"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
+            android:gravity="center"
             android:orientation="vertical"
             android:visibility="gone">
 
-            <ImageView
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="Empty"
-                android:src="@drawable/ic_empty" />
-
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="暂无待办"
+                android:textColor="@color/todo_muted"
+                android:textSize="16sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -38,117 +41,76 @@
                 android:id="@+id/inputWindowsRV"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:layout_marginLeft="10dp"
-                android:layout_marginTop="10dp"
-                android:layout_marginRight="10dp"
-                android:layout_marginBottom="0dp"
+                android:clipToPadding="true"
                 android:overScrollMode="never"
+                android:paddingStart="10dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="10dp"
                 android:scrollbars="vertical" />
-
         </LinearLayout>
-
-        <com.todol.windows.view.ZoomRotateIV
-            android:id="@+id/inputWindowsIV"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:contentDescription="放大查看图片"
-            android:visibility="gone" />
-
-        <VideoView
-            android:id="@+id/inputWindowsVV"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_gravity="center"
-            android:layout_weight="1"
-            android:visibility="gone" />
 
         <LinearLayout
+            android:id="@+id/inputWindowsAddAndTopLL"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:layout_height="48dp"
+            android:background="@color/todo_card"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
 
-            <LinearLayout
-                android:id="@+id/inputWindowsAddAndTopLL"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:baselineAligned="false"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/addTV"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="@android:color/transparent"
-                    android:gravity="center"
-                    android:text="添加"
-                    android:textSize="18sp" />
-
-                <LinearLayout
-                    android:layout_width="2dp"
-                    android:layout_height="match_parent"
-                    android:alpha="0.9"
-                    android:background="@color/white" />
-
-                <TextView
-                    android:id="@+id/topTV"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="@android:color/transparent"
-                    android:gravity="center"
-                    android:text="置顶"
-                    android:textSize="18sp" />
-
-                <LinearLayout
-                    android:id="@+id/fileSpareLL"
-                    android:layout_width="2dp"
-                    android:layout_height="match_parent"
-                    android:alpha="0.9"
-                    android:background="@color/white"
-                    android:orientation="horizontal" />
-
-                <TextView
-                    android:id="@+id/fileTV"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="@android:color/transparent"
-                    android:gravity="center"
-                    android:text="文件"
-                    android:textSize="18sp"
-                    android:visibility="gone" />
-
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/inputWindowsTouchLL"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
+            <TextView
+                android:id="@+id/addTV"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="?android:attr/selectableItemBackground"
                 android:gravity="center"
-                android:orientation="vertical">
+                android:text="添加"
+                android:textColor="@color/todo_accent"
+                android:textSize="16sp"
+                android:textStyle="bold" />
 
-                <ImageView
-                    android:id="@+id/inputWindowsAniIV"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:contentDescription="Anim"
-                    android:scaleType="fitXY"
-                    android:visibility="gone" />
+            <View
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:layout_marginTop="10dp"
+                android:layout_marginBottom="10dp"
+                android:background="@color/todo_line" />
 
-                <TextView
-                    android:id="@+id/showTextView"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:focusable="false"
-                    android:textSize="16sp" />
-
-            </LinearLayout>
+            <TextView
+                android:id="@+id/topTV"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="?android:attr/selectableItemBackground"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="置顶"
+                android:textColor="@color/todo_ink"
+                android:textSize="16sp" />
 
         </LinearLayout>
 
-    </LinearLayout>
+        <LinearLayout
+            android:id="@+id/inputWindowsTouchLL"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:background="@color/todo_surface"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp">
 
+            <TextView
+                android:id="@+id/showTextView"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:ellipsize="end"
+                android:focusable="false"
+                android:maxLines="1"
+                android:textColor="@color/todo_muted"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
 </androidx.cardview.widget.CardView>

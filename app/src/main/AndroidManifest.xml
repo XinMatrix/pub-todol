@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
 
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -33,34 +34,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TODOL_GREEN"
         tools:targetApi="34">
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="com.todol.release"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
 
         <activity
             android:name=".mainPage.activity.Statistic"
             android:exported="false" />
-        <activity
-            android:name=".windows.activity.FileChooser"
-            android:exported="true"
-            android:theme="@style/DialogTheme">
-            <intent-filter>
-
-                <!-- <action android:name="android.intent.action.MAIN" /> -->
-                <!-- <category android:name="android.intent.category.LAUNCHER" /> -->
-                <action android:name="android.intent.action.GET_CONTENT" />
-
-                <category android:name="android.intent.category.OPENABLE" />
-
-                <data android:mimeType="*/*" />
-            </intent-filter>
-        </activity>
         <activity
             android:name=".mainPage.activity.Search"
             android:exported="false" />
@@ -68,18 +45,12 @@
             android:name=".mainPage.activity.Second"
             android:exported="false" />
 
+        <activity android:name=".sync.GiteeSettingsActivity" android:exported="false" />
         <service
-            android:name=".windows.service.PlacePicker"
-            android:enabled="true"
-            android:exported="false" />
-        <service
-            android:name=".windows.service.DatePicker"
-            android:enabled="true"
-            android:exported="false" />
-        <service
-            android:name=".windows.service.TimePicker"
-            android:enabled="true"
-            android:exported="false" />
+            android:name=".sync.TodolSyncJob"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".windows.service.InputWindows"
             android:enabled="true"

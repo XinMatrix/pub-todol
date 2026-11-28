@@ -14,7 +14,7 @@
         <LinearLayout
             android:id="@+id/mainTopLL"
             android:layout_width="match_parent"
-            android:layout_height="45dp"
+            android:layout_height="56dp"
             android:background="?attr/myFirstColor"
             android:orientation="horizontal">
 
@@ -22,7 +22,7 @@
                 android:id="@+id/mainInfoIV"
                 android:layout_width="50dp"
                 android:layout_height="match_parent"
-                android:contentDescription="Info"
+                android:contentDescription="关于 TODOL"
                 android:padding="10dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_info" />
@@ -34,7 +34,7 @@
                 android:layout_marginBottom="8dp"
                 android:layout_weight="1"
                 app:cardBackgroundColor="?attr/myBackgroundColor"
-                app:cardCornerRadius="5dp">
+                app:cardCornerRadius="20dp">
 
                 <EditText
                     android:id="@+id/mainSearchET"
@@ -42,9 +42,12 @@
                     android:layout_height="match_parent"
                     android:autofillHints="Search"
                     android:background="@android:color/transparent"
-                    android:gravity="center"
+                    android:gravity="start|center_vertical"
+                    android:paddingHorizontal="16dp"
                     android:hint="搜索日期或笔记"
                     android:inputType="text"
+                    android:textSize="15sp"
+                    android:textColor="?attr/myTextColor"
                     android:textColorHint="?attr/myTextColor" />
 
             </androidx.cardview.widget.CardView>
@@ -53,7 +56,7 @@
                 android:id="@+id/mainSettingsIV"
                 android:layout_width="50dp"
                 android:layout_height="match_parent"
-                android:contentDescription="Settings"
+                android:contentDescription="设置"
                 android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_settings" />
@@ -910,7 +913,7 @@
 
             <androidx.cardview.widget.CardView
                 android:layout_width="match_parent"
-                android:layout_height="101dp"
+                android:layout_height="wrap_content"
                 android:layout_marginStart="15dp"
                 android:layout_marginTop="15dp"
                 android:layout_marginEnd="15dp"
@@ -952,6 +955,48 @@
                         android:text="导出笔记数据"
                         android:textColor="?attr/myTextColor"
                         android:textSize="20sp" />
+
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginStart="15dp"
+                        android:layout_marginEnd="15dp"
+                        android:alpha="0.4"
+                        android:background="@color/white" />
+
+                    <TextView
+                        android:id="@+id/mainBackupDatabaseTV"
+                        android:layout_width="match_parent"
+                        android:layout_height="50dp"
+                        android:layout_marginStart="15dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="start|center"
+                        android:text="@string/backup_database"
+                        android:textColor="?attr/myTextColor"
+                        android:textSize="20sp" />
+
+                    <TextView
+                        android:id="@+id/mainRestoreDatabaseTV"
+                        android:layout_width="match_parent"
+                        android:layout_height="50dp"
+                        android:layout_marginStart="15dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="start|center_vertical"
+                        android:text="导入完整数据库"
+                        android:textColor="?attr/myTextColor"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:id="@+id/mainGiteeBackupTV"
+                        android:layout_width="match_parent"
+                        android:layout_height="50dp"
+                        android:layout_marginStart="15dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="start|center_vertical"
+                        android:text="Gitee 备份设置"
+                        android:textColor="?attr/myTextColor"
+                        android:textSize="18sp" />
 
                 </LinearLayout>
 

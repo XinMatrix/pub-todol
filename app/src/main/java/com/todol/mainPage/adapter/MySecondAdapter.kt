@@ -10,7 +10,6 @@ import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.RequiresApi
@@ -26,7 +25,6 @@ import com.todol.exportTextToPhoto
 import com.todol.getAllNotes
 import com.todol.isSon
 import com.todol.mainPage.activity.Second
-import com.todol.mainPage.activity.THEME_INDEX
 import com.todol.myToast
 import com.todol.queryDatabase
 import com.todol.startAnim
@@ -78,7 +76,6 @@ class MySecondAdapter(
         private val placeTV: TextView = itemView.findViewById(R.id.secondShowPlaceTV)
         private val startTimeTV: TextView = itemView.findViewById(R.id.secondShowStartTimeTV)
         private val spendTimeTV: TextView = itemView.findViewById(R.id.secondShowSpendTimeTV)
-        private val fileIV: ImageView = itemView.findViewById(R.id.secondFileIV)
 
         private val starCV: CardView = itemView.findViewById(R.id.secondStarCV)
 
@@ -95,20 +92,6 @@ class MySecondAdapter(
                 val myFirstColor = typedValue.data
                 val adjustedColor = ColorUtils.blendARGB(myFirstColor, Color.BLACK, ratioColor)
                 cardView.setCardBackgroundColor(adjustedColor)
-            }
-
-            if (showInfo.filePath.isNotEmpty()) { //显示多媒体图标
-                fileIV.isVisible = true
-                when (THEME_INDEX) {
-                    0 -> fileIV.setBackgroundResource(R.drawable.rounded_corner_red_big)
-                    1 -> fileIV.setBackgroundResource(R.drawable.rounded_corner_orange_big)
-                    2 -> fileIV.setBackgroundResource(R.drawable.rounded_corner_yellow_big)
-                    3 -> fileIV.setBackgroundResource(R.drawable.rounded_corner_green_big)
-                    4 -> fileIV.setBackgroundResource(R.drawable.rounded_corner_cyan_big)
-                    5 -> fileIV.setBackgroundResource(R.drawable.rounded_corner_blue_big)
-                    6 -> fileIV.setBackgroundResource(R.drawable.rounded_corner_purple_big)
-                    else -> fileIV.setBackgroundResource(R.drawable.rounded_corner_dark_big)
-                }
             }
 
             if (showInfo.place.isNotEmpty()) { //显示地点(如果有的话)
@@ -190,7 +173,11 @@ class MySecondAdapter(
                 queryDatabase(db, tableInfo).reversed() //不反转会出问题
             }
 
-            if (tempListOld[position].starCheck == "1") starCV.isVisible = true
+            val note = tempListOld.firstOrNull { it.uid == showInfo.uid && showInfo.uid.isNotEmpty() }
+                ?: tempListOld.firstOrNull {
+                    it.data == showInfo.content && it.startTime == showInfo.startTime && it.endTime == showInfo.endTime
+                }
+            starCV.isVisible = note?.starCheck == "1" || starCheck
 
             fun basicClick(view: View) {
                 if (exportCheck) { //导出监听
@@ -214,7 +201,7 @@ class MySecondAdapter(
                     }
                 } else { //正常监听
                     startAnim(context, view) //默认点击 SecondAdapter
-                    startMyDialogButton(context, db, showInfo, titleTableName, tempListOld[position], starCheck, starCV)
+                    note?.let { startMyDialogButton(context, db, showInfo, titleTableName, it, starCheck, starCV) }
                 }
             }
 

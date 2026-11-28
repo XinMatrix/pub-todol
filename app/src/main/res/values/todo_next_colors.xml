@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="todo_ink">#172D32</color>
+    <color name="todo_muted">#526968</color>
+    <color name="todo_accent">#166B5A</color>
+    <color name="todo_surface">#F2F7F5</color>
+    <color name="todo_card">#FFFFFF</color>
+    <color name="todo_line">#D8E7E2</color>
+</resources>

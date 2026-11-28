@@ -14,14 +14,23 @@ TODOL 是我（陈鑫 / XinMatrix）在大二（2023 年 5 月）用 Kotlin 手�
 
 - **全局悬浮窗**：不切 App、不打断手头的事，点一下唤起输入，再点一下收起
 - **极速记录**：无标题、无目录、无分类，输入即保存
-- **完全本地**：数据存在本机 SQLite，不联网、无服务器、无账号（Manifest 中没有 `INTERNET` 权限）
-- **体积小巧**：仅几 MB
-- 长短笔记切换、定时提醒、子集（子笔记）、多媒体附件、笔记统计、导出/导入
+- **本地保存**。待办、已完成历史和收藏都保存在本机 SQLite，录入时可以离线使用。
+- **列表位置**。在列表下方置顶、完成或恢复待办时，视口尽量保留原来的条目和位置。
+- **备份和迁移**。支持完整数据库导出、合并导入和可选的 Gitee 备份。
+- 保留长短笔记切换、子笔记、统计、搜索和收藏。4.0 移除了图片、音频、视频附件和闹钟入口。
+
+## 备份与迁移
+
+在主界面的设置抽屉里选择「备份完整数据库」或「导入完整数据库」。Android 10 及以上默认导出到「下载 / TODOL_SP_DATA」，Android 9 可以选择保存位置。文件命名为 TODOL_DATABASE_日期_时间.db。
+
+导入时以待办标识去重并保留本机版本。新手机可以直接通过完整数据库恢复历史和收藏。旧版文本导出仍可导入，但其内容范围取决于当时的导出版本。旧版附件路径保留在数据库中，原附件在「下载 / TODOL_SP_DATA」的 image、audio、video 子目录中。
+
+在「Gitee 备份设置」填入已有私有仓库地址和有写权限的访问令牌。可以立即备份，也可以开启有改动后自动备份。每条待办以 UTF-8 Markdown 文件写入仓库，提交记录保留各次版本。不同安装实例使用独立目录。完整恢复仍使用 SQLite 文件。
 
 ## 构建
 
 ```bash
-# 环境：JDK 17 + Gradle 8.7（AGP 8.5）
+# 环境使用 JDK 17 或 21，Gradle 8.7（AGP 8.5）
 ./gradlew assembleRelease
 ```
 
@@ -30,8 +39,8 @@ TODOL 是我（陈鑫 / XinMatrix）在大二（2023 年 5 月）用 Kotlin 手�
 | 语言 | Kotlin |
 | minSdk | 28（Android 9+） |
 | compileSdk / targetSdk | 34 |
-| 版本 | 3.0 |
-| 主要依赖 | AndroidX、Material Components、PermissionX、Glide、Gson |
+| 版本 | 4.0 |
+| 主要依赖 | AndroidX、Material Components、PermissionX、JGit、Gson |
 
 > Android 14（targetSdk 34）要求前台服务声明类型，本项目已适配 `FOREGROUND_SERVICE_TYPE_DATA_SYNC`。若你改动悬浮球服务，请不要删掉 `startForeground(...)` 里的类型参数，否则在 Android 14+ 会崩溃。
 

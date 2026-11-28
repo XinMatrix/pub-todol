@@ -38,14 +38,12 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.database.sqlite.transaction
+import com.todol.database.archiveDate
 import androidx.annotation.RequiresApi
 import androidx.cardview.widget.CardView
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.core.view.isVisible
-import com.bumptech.glide.Glide
-import com.bumptech.glide.load.engine.DiskCacheStrategy
-import com.bumptech.glide.request.RequestOptions
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.todol.database.MyDatabaseHelper
@@ -61,8 +59,6 @@ import java.time.LocalTime
 import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import java.util.regex.Matcher
-import java.util.regex.Pattern
 import kotlin.math.ceil
 
 var myTableName = "SHORT"
@@ -131,7 +127,7 @@ fun queryDatabase(db: SQLiteDatabase, tableName: String): MutableList<User> {
     columns.add("filePath")
     columns.add("dayCheck")
     columns.add("starCheck")
-    val cursor = db.query(tableName, columns.toTypedArray(), null, null, null, null, null)
+    val cursor = db.query(tableName, columns.toTypedArray(), null, null, null, null, "id ASC")
     while (cursor.moveToNext()) {
         val id = cursor.getInt(cursor.getColumnIndex("id"))
         val uid = cursor.getString(cursor.getColumnIndex("uid"))
@@ -199,7 +195,7 @@ fun insertUser(
     filePath: String,
     dayCheck: String,
     starCheck: String,
-) {
+): Long {
     val values = ContentValues().apply {
         put("uid", uid)
         put("data", data)
@@ -213,10 +209,10 @@ fun insertUser(
         put("dayCheck", dayCheck)
         put("starCheck", starCheck)
     }
-    db.insert(tableName, null, values)
+    return db.insert(tableName, null, values)
 }
 
-fun insertStar(db: SQLiteDatabase, showInfo: ShowInfo) {
+fun insertStar(db: SQLiteDatabase, showInfo: ShowInfo): Long {
     val values = ContentValues().apply {
         put("endTime", showInfo.endTime)
         put("number", showInfo.number)
@@ -226,41 +222,10 @@ fun insertStar(db: SQLiteDatabase, showInfo: ShowInfo) {
         put("place", showInfo.place)
         put("filePath", showInfo.filePath)
     }
-    db.insert("USER_STAR", null, values)
+    return db.insert("USER_STAR", null, values)
 }
 
 //交换用函数
-private fun updateUser(
-    db: SQLiteDatabase,
-    tableName: String,
-    id: Int,
-    uid: String,
-    data: String,
-    state: Int,
-    remindTime: String,
-    child: Int,
-    startTime: String,
-    endTime: String,
-    place: String,
-    filePath: String,
-    dayCheck: String,
-) {
-    val values = ContentValues().apply {
-        put("uid", uid)
-        put("data", data)
-        put("state", state)
-        put("remindTime", remindTime)
-        put("child", child)
-        put("startTime", startTime)
-        put("endTime", endTime)
-        put("place", place)
-        put("filePath", filePath)
-        put("dayCheck", dayCheck)
-    }
-    db.update(tableName, values, "id = ?", arrayOf(id.toString()))
-}
-
-//只更新state
 fun updateState(db: SQLiteDatabase, tableName: String, id: Int, state: Int) {
     val values = ContentValues().apply {
         put("state", state)
@@ -272,14 +237,6 @@ fun updateState(db: SQLiteDatabase, tableName: String, id: Int, state: Int) {
 fun updateInputData(db: SQLiteDatabase, tableName: String, id: Int, data: String) {
     val values = ContentValues().apply {
         put("data", data)
-    }
-    db.update(tableName, values, "id = ?", arrayOf(id.toString()))
-}
-
-//只更新time
-fun updateRemind(db: SQLiteDatabase, tableName: String, id: Int, remindTime: String) {
-    val values = ContentValues().apply {
-        put("remindTime", remindTime)
     }
     db.update(tableName, values, "id = ?", arrayOf(id.toString()))
 }
@@ -300,23 +257,7 @@ fun updateEndTime(db: SQLiteDatabase, tableName: String, id: Int, endTime: Strin
     db.update(tableName, values, "id = ?", arrayOf(id.toString()))
 }
 
-//只更新Place
-fun updatePlace(db: SQLiteDatabase, tableName: String, id: Int, place: String) {
-    val values = ContentValues().apply {
-        put("place", place)
-    }
-    db.update(tableName, values, "id = ?", arrayOf(id.toString()))
-}
-
-//只更新FilePath
-fun updateFilePath(db: SQLiteDatabase, tableName: String, id: Int, filePath: String) {
-    val values = ContentValues().apply {
-        put("filePath", filePath)
-    }
-    db.update(tableName, values, "id = ?", arrayOf(id.toString()))
-}
-
-//只更新DayCheck
+//只更新每日查看状态
 fun updateDayCheck(db: SQLiteDatabase, tableName: String, id: Int, dayCheck: String) {
     val values = ContentValues().apply {
         put("dayCheck", dayCheck)
@@ -331,120 +272,8 @@ fun updateStarCheck(db: SQLiteDatabase, tableName: String, content: String, star
     db.update(tableName, values, "data = ?", arrayOf(content))
 }
 
-fun resetFilePathAndDelete(context: Context, db: SQLiteDatabase, tableName: String, filePath: String) {
-    val values = ContentValues().apply {
-        put("filePath", "")
-    }
-    db.update(tableName, values, "filePath = ?", arrayOf(filePath))
-    val regex = "/multiMedia/image/.*"
-    val pattern: Pattern = Pattern.compile(regex)
-    val matcher: Matcher = pattern.matcher(filePath)
-    var extractedPath = ""
-    if (matcher.find()) extractedPath = matcher.group().substring(1)
-    if (extractedPath.isNotEmpty()) {
-        val file = File(context.filesDir, extractedPath)
-        if (file.delete()) myToastLong(context, "附件删除成功")
-        else myToastLong(context, "附件删除失败")
-    } else myToastLong(context, "异常-找不到文件")
-}
-
-fun deleteByData(db: SQLiteDatabase, tableName: String, data: String) {
-    db.delete(tableName, "data = ?", arrayOf(data))
-    // 重新排序id
-    val users = queryDatabase(db, tableName)
-    dropTableIfExists(db, tableName)
-    createSheetIfNotExists(db, tableName)
-    for (i in users) insertUser(
-        db,
-        tableName,
-        i.uid,
-        i.data,
-        i.state,
-        i.remindTime,
-        i.child,
-        i.startTime,
-        i.endTime,
-        i.place,
-        i.filePath,
-        i.dayCheck,
-        i.starCheck,
-    )
-}
-
 fun deleteStar(db: SQLiteDatabase, data: String) {
     db.delete("USER_STAR", "content = ?", arrayOf(data))
-}
-
-// 定义交换函数 只是互换数据 id还是顺序
-fun swapRows(db: SQLiteDatabase, tableName: String, id1: Int, id2: Int) {
-    if (id1 == id2) return
-    val itemList = queryDatabase(db, tableName)
-    val temp = mutableListOf<User>()
-    //遍历 新建 交换 删除
-    for (i in 0 until itemList.size) if (itemList[i].id == id1) { //获取name1的数据给temp
-        temp.add(
-            User(
-                itemList[i].id,
-                itemList[i].uid,
-                itemList[i].data,
-                itemList[i].state,
-                itemList[i].remindTime,
-                itemList[i].child,
-                itemList[i].startTime,
-                itemList[i].endTime,
-                itemList[i].place,
-                itemList[i].filePath,
-                itemList[i].dayCheck,
-                itemList[i].starCheck,
-            )
-        )
-        break
-    }
-    for (i in 0 until itemList.size) if (itemList[i].id == id2) { //name2数据给name1
-        updateUser(
-            db,
-            tableName,
-            id1,
-            itemList[i].uid,
-            itemList[i].data,
-            itemList[i].state,
-            itemList[i].remindTime,
-            itemList[i].child,
-            itemList[i].startTime,
-            itemList[i].endTime,
-            itemList[i].place,
-            itemList[i].filePath,
-            itemList[i].dayCheck,
-        )
-        break
-    }
-    updateUser(
-        //temp数据给name2
-        db,
-        tableName,
-        id2,
-        temp.first().uid,
-        temp.first().data,
-        temp.first().state,
-        temp.first().remindTime,
-        temp.first().child,
-        temp.first().startTime,
-        temp.first().endTime,
-        temp.first().place, //这里写错了。。。。。。。。。。。。。。。。。。。。。。。。。。。。。。。
-        temp.first().filePath,
-        temp.first().dayCheck,
-    )
-}
-
-//这两个函数是TODOL的核心函数
-fun swapToTop(db: SQLiteDatabase, tableName: String, id: Int) { //元素置底功能  从上到下交换
-    val itemList = queryDatabase(db, tableName)
-    for (i in id until itemList.size) swapRows(db, tableName, i, i + 1)
-}
-
-//从id交换到第一位
-fun swapToBottom(db: SQLiteDatabase, tableName: String, id: Int) { //难道就这样解决了？
-    for (i in id - 1 downTo 1) swapRows(db, tableName, i, i + 1)
 }
 
 fun myVibrate(context: Context, timeMs: Long) {
@@ -454,8 +283,6 @@ fun myVibrate(context: Context, timeMs: Long) {
         vibrator.vibrate(VibrationEffect.createOneShot(vibrationDuration, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 }
-
-fun dropTableIfExists(db: SQLiteDatabase, tableName: String) = db.execSQL("DROP TABLE IF EXISTS $tableName")
 
 //获取所以表的名称
 fun getTableNames(dbHelper: MyDatabaseHelper): List<String> {
@@ -471,118 +298,37 @@ fun getTableNames(dbHelper: MyDatabaseHelper): List<String> {
 
 //每天自动创建  今天启动给昨天归档  也不一定是昨天 基本思想是存
 //获取今天的时间 查找以前完成的项目 创建or not 新表格 插入数据
-fun filePerDay(context: Context, db: SQLiteDatabase, dbHelper: MyDatabaseHelper) {
-    //获取今天的时间
-    val nowDate = LocalDate.now()
-    val dayCheck = getGlobalData(context, "dayCheck", String) as String
-    val today = "${nowDate.year}_${nowDate.monthValue}_${nowDate.dayOfMonth}"
-    if (dayCheck == today) return
-    putGlobalData(context, "dayCheck", today)
-    val allTableNames = getTableNames(dbHelper).toTypedArray() //获取所有表名
-    for (j in allTableNames.indices) {
-        //如果是非手动创建表就返回  只拿今天的去算 之前的不用算
-        if (!allTableNames[j].startsWith('S') && !allTableNames[j].startsWith('L')) continue //结束本次循环
-        if (allTableNames[j].isSon()) continue //不记录子集
-        val recordList = mutableListOf<Int>()
-        val tempList = queryDatabase(db, allTableNames[j])
-        //遍历所有元素 获取这个表中已完成笔记的下标
-        //遍历已完成元素存入名为 _2023_5_28 的新表中
-        for (i in 0 until tempList.size) {
-            if (tempList[i].endTime.isNotEmpty()) {
-                //标记这条数据已完成
-                recordList.add(i)
-                //获取它的完成时间  [2023, 5, 29, 13, 31]
-                val arr = tempList[i].endTime.split("_").toTypedArray()
-                //等于今天就返回
-                if (arr[2] == nowDate.dayOfMonth.toString() &&
-                    arr[1] == nowDate.monthValue.toString() &&
-                    arr[0] == nowDate.year.toString()
-                ) return
-                //存入到 _2023_5_29 里
-                val temp = "_${arr[0]}_${arr[1]}_${arr[2]}"
-                createSheetIfNotExists(db, temp)
-                insertUser(
-                    db,
-                    temp,
-                    tempList[i].uid,
-                    tempList[i].data,
-                    tempList[i].state,
-                    tempList[i].remindTime,
-                    tempList[i].child,
-                    tempList[i].startTime,
-                    tempList[i].endTime,
-                    tempList[i].place,
-                    tempList[i].filePath,
-                    tempList[i].dayCheck,
-                    tempList[i].starCheck,
-                )
+fun filePerDay(context: Context, db: SQLiteDatabase) {
+    val now = LocalDate.now()
+    val today = listOf(now.year, now.monthValue, now.dayOfMonth).joinToString("_")
+    if (getGlobalData(context, "dayCheck", String) == today) return
+    db.transaction {
+        for (list in listOf("SHORT", "LONG")) {
+            val seen = mutableMapOf<String, MutableSet<String>>()
+            for (note in queryDatabase(this, list)) {
+                if (note.state != 1 || note.endTime.isEmpty()) continue
+                val date = note.endTime.split('_').take(3).joinToString("_", prefix = "_")
+                val completed = archiveDate(date) ?: continue
+                if (!completed.isBefore(now)) continue
+                val archived = seen.getOrPut(date) {
+                    createSheetIfNotExists(this, date)
+                    queryDatabase(this, date).mapTo(mutableSetOf()) { it.uid }
+                }
+                if (archived.add(note.uid)) {
+                    check(insertUser(
+                        this, date, note.uid, note.data, note.state, note.remindTime, note.child,
+                        note.startTime, note.endTime, note.place, note.filePath, note.dayCheck, note.starCheck
+                    ) != -1L)
+                }
+                check(delete(list, "id = ?", arrayOf(note.id.toString())) == 1)
             }
         }
-        //创建临时容器存储所有数据 删除已完成现表元素并重新导入未完成表元素
-        val totalData = mutableListOf<User>()
-        for (i in 0 until tempList.size)
-            if (i !in recordList)
-                totalData.add(
-                    User(
-                        tempList[i].id,
-                        tempList[i].uid,
-                        tempList[i].data,
-                        tempList[i].state,
-                        tempList[i].remindTime,
-                        tempList[i].child,
-                        tempList[i].startTime,
-                        tempList[i].endTime,
-                        tempList[i].place,
-                        tempList[i].filePath,
-                        tempList[i].dayCheck,
-                        tempList[i].starCheck,
-                    )
-                )
-        //清空数据库并重新导入数据 可以保证id顺序增长 数据库不出错
-        dropTableIfExists(db, allTableNames[j])
-        createSheetIfNotExists(db, allTableNames[j])
-        for (i in 0 until totalData.size)
-            insertUser(
-                db,
-                allTableNames[j],
-                totalData[i].uid,
-                totalData[i].data,
-                totalData[i].state,
-                totalData[i].remindTime,
-                totalData[i].child,
-                totalData[i].startTime,
-                totalData[i].endTime,
-                totalData[i].place,
-                totalData[i].filePath, //原来是这个地方写错了
-                totalData[i].dayCheck,
-                totalData[i].starCheck,
-            )
-        //dayCheck数据置一
-        resetDayCheck(db) //对所有SHORT表内容置一
+        if (HINT_CHECK) {
+            val hide = ContentValues().apply { put("dayCheck", 1) }
+            update("SHORT", hide, "state = ?", arrayOf("0"))
+        }
     }
-}
-
-private fun resetDayCheck(db: SQLiteDatabase) {
-    if (!HINT_CHECK) return //因为默认是true 所以不是true就会返回
-    val tableName = "SHORT"
-    val oldData = queryDatabase(db, tableName)
-    dropTableIfExists(db, tableName)
-    createSheetIfNotExists(db, tableName) //不能是完成的笔记
-    for (i in oldData) insertUser(
-        db,
-        tableName,
-        i.uid,
-        i.data,
-        i.state,
-        i.remindTime,
-        i.child,
-        i.startTime,
-        i.endTime,
-        i.place,
-        i.filePath,
-        if (i.state == 1) "0" else "1", //对于完成的不用标记
-        i.starCheck,
-    )
+    putGlobalData(context, "dayCheck", today)
 }
 
 fun startAnim(context: Context, view: View, check: Int = 0) {
@@ -715,62 +461,6 @@ fun calculateDateDifference(smallTime: List<String>, bigTime: List<String>): Lon
 
 fun Long.isNotFuture() = this < 0
 
-fun initImage(context: Context, filePath: String, imageView: ImageView) {
-    imageView.clipToOutline = true
-    imageView.isVisible = true
-    val glideOptions = RequestOptions().diskCacheStrategy(DiskCacheStrategy.ALL) // 添加其他Glide选项，如占位图、错误图等
-    Glide.with(context).load(filePath).apply(glideOptions).into(imageView)
-}
-
-fun initTVFile(filePath: String, textView: TextView) {
-    textView.isVisible = true
-    textView.text = filePath.substringAfterLast("/") //如果超出就用省略号
-}
-
-fun saveFileToInternalStorage(context: Context, selectedFileUri: Uri, filePath: String, callback: (Boolean, String?) -> Unit) {
-    val file = File(filePath)
-    val outputStream: FileOutputStream
-    try {
-        outputStream = FileOutputStream(file)
-        val inputStream = context.contentResolver.openInputStream(selectedFileUri)
-        // 将输入流的内容复制到输出流中
-        val buffer = ByteArray(4 * 1024) // 缓冲区大小
-        var bytesRead: Int
-        while (inputStream?.read(buffer).also { bytesRead = it!! } != -1) {
-            outputStream.write(buffer, 0, bytesRead)
-        }
-        outputStream.close()
-        inputStream?.close()
-        callback(true, file.absolutePath) // 文件保存成功，返回文件地址
-    } catch (e: Exception) {
-        e.printStackTrace()
-        callback(false, null) // 文件保存失败，返回空文件地址
-    }
-}
-
-fun String.isImageFile(): Boolean {
-    val imageExtensions = arrayOf(".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp")
-    val lowercaseFilePath = this.lowercase(Locale.ROOT)
-    for (extension in imageExtensions) if (lowercaseFilePath.endsWith(extension)) return true
-    return false
-}
-
-fun String.isAudioFile(): Boolean {
-    val musicExtensions = arrayOf(".mp3", ".wav", ".ogg", ".aac", ".flac")
-    val lowercaseFilePath = this.lowercase(Locale.ROOT)
-    for (extension in musicExtensions) if (lowercaseFilePath.endsWith(extension)) return true
-    return false
-}
-
-fun String.isVideoFile(): Boolean {
-    val videoExtensions = arrayOf(".mp4", ".mkv", ".avi", ".mov", ".wmv")
-    val lowercaseFilePath = this.lowercase(Locale.ROOT)
-    for (extension in videoExtensions) if (lowercaseFilePath.endsWith(extension)) return true
-    return false
-}
-
-//仅写入文本——一切正常
-@RequiresApi(Build.VERSION_CODES.Q)
 fun createFileInDownloadsOnText(
     context: Context,
     userDataMap: MutableMap<String, MutableList<User>>,
@@ -853,41 +543,10 @@ fun startMyDialogButton(
     dialog.setContentView(R.layout.my_dialog_button)
     dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)) // 设置对话框的背景为透明 Nice
 
-    val checkFileTV: TextView = dialog.findViewById(R.id.myDialogCheckFileTV)
-    val checkFileLL: LinearLayout = dialog.findViewById(R.id.myDialogCheckFileLL)
-
-    val deleteFileTV: TextView = dialog.findViewById(R.id.myDialogDeleteFileTV)
-    val deleteFileLL: LinearLayout = dialog.findViewById(R.id.myDialogDeleteFileLL)
-
     val starTV: TextView = dialog.findViewById(R.id.myDialogButtonStarTV)
 
     val saveToClipBoardTV: TextView = dialog.findViewById(R.id.myDialogButtonSaveToClipBoardTV)
     val deleteTV: TextView = dialog.findViewById(R.id.myDialogButtonDeleteTV)
-
-    if (showInfo.filePath.isNotEmpty()) setViewVisible(listOf(checkFileLL, checkFileTV, deleteFileLL, deleteFileTV), true)
-
-    fun openFile() { //一码多用
-        val file = File(showInfo.filePath)
-        val uri = FileProvider.getUriForFile(context, "com.todol", file)
-        val mimeType = context.contentResolver.getType(uri)
-        val intent = Intent(Intent.ACTION_VIEW)
-        intent.setDataAndType(uri, mimeType)
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        context.startActivity(intent)
-    }
-
-    checkFileTV.setOnClickListener { //查看文件
-        if (showInfo.filePath.isImageFile()) {  //打开本地相册并显示文件
-            openFile()
-            dialog.dismiss()
-        } else if (showInfo.filePath.isAudioFile()) {
-            openFile()
-            dialog.dismiss()
-        } else if (showInfo.filePath.isVideoFile()) {
-            openFile()
-            dialog.dismiss()
-        }
-    }
 
     //这里有点乱，先凑合用
     if (user.starCheck == "1" || startCheck || starCV.isVisible) starTV.text = "取消收藏"
@@ -914,23 +573,6 @@ fun startMyDialogButton(
         dialog.dismiss()
     }
 
-    deleteFileTV.setOnClickListener { //删除附件
-        startMyDialog(context, "删除附件 ?", "删除TODOL复制文件\n该操作不可恢复") { //删除笔记
-            val tableName = "_" + titleTableName //这里之所以要加下划线是为了数据库使用
-                .replace("年", "_")
-                .replace("月", "_")
-                .replace("日", "")
-            resetFilePathAndDelete(context, db, tableName, showInfo.filePath)
-            val intent = Intent(context, Second::class.java)
-            intent.putExtra("title", titleTableName)
-            intent.putExtra("number", "共 ${showInfo.number} 条")
-            context.startActivity(intent)
-            (context as Activity).finish()
-            context.overridePendingTransition(0, 0)
-        }
-        dialog.dismiss()
-    }
-
     saveToClipBoardTV.setOnClickListener {
         context.copyToClipboard(showInfo.content, "笔记内容")
         myToast(context, "已复制")
@@ -943,7 +585,7 @@ fun startMyDialogButton(
                 .replace("年", "_")
                 .replace("月", "_")
                 .replace("日", "")
-            deleteByData(db, tableName, showInfo.content)
+            db.delete(tableName, "uid = ?", arrayOf(user.uid))
             myToast(context, "笔记删除成功!")
             //Start Again
             val intent = Intent(context, Second::class.java)

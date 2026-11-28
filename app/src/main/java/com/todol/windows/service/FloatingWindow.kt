@@ -1,23 +1,17 @@
 package com.todol.windows.service
 
 import android.annotation.SuppressLint
-import android.app.ForegroundServiceTypeException
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.os.Build
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
-import android.util.Log
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -25,12 +19,9 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
-import androidx.core.view.isVisible
 import com.todol.R
-import com.todol.User
 import com.todol.database.MyDatabaseHelper
 import com.todol.mainPage.activity.FLOATING_MOVE_X
 import com.todol.mainPage.activity.FLOATING_MOVE_Y
@@ -40,10 +31,8 @@ import com.todol.mainPage.activity.THEME_INDEX
 import com.todol.mainPage.activity.WINDOWS_ALPHA
 import com.todol.myTableName
 import com.todol.myToast
-import com.todol.myVibrate
 import com.todol.queryDatabase
 import com.todol.startAnim
-import java.util.Calendar
 
 var SERVICE_RUNNING_CHECK = true //悬浮窗默认是加载的
 
@@ -87,18 +76,7 @@ class FloatingBallService : Service(), View.OnTouchListener {
     private lateinit var dbHelper: MyDatabaseHelper
     private lateinit var db: SQLiteDatabase
 
-    //控件
     private lateinit var imageView: ImageView
-    private lateinit var textView: TextView
-
-    //数据类
-    private lateinit var itemList: MutableList<User>
-
-    //定时任务
-    private lateinit var handler: Handler
-    private lateinit var runnable: Runnable
-
-    private lateinit var linearLayout: LinearLayout
 
     @SuppressLint("RtlHardcoded", "InflateParams", "UnspecifiedImmutableFlag", "SetTextI18n")
     override fun onCreate() {
@@ -128,12 +106,7 @@ class FloatingBallService : Service(), View.OnTouchListener {
         floatingView.setOnTouchListener(this)
 
         imageView = floatingView.findViewById(R.id.circleImageView)
-        textView = floatingView.findViewById(R.id.circleTextView)
-
-        linearLayout = floatingView.findViewById(R.id.circleWindowLinearLayout)
-        startAnim(this, imageView, 5) //出现动画
-
-        handler = Handler(Looper.getMainLooper())
+        startAnim(this, imageView, 5)
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -163,16 +136,7 @@ class FloatingBallService : Service(), View.OnTouchListener {
         }
 
         SERVICE_RUNNING_CHECK = true
-        runnable = object : Runnable {
-            override fun run() {
-                handler.postDelayed(this, 60 * 1000)
-                calTime() //函数尽量放在后面 保证任务的周期性
-            }
-        }
-        handler.post(runnable)
-        itemList = queryDatabase(db, myTableName)
-        var myCount = 0
-        for (i in 0 until itemList.size) if (itemList[i].state == 0 && itemList[i].data.isNotEmpty()) myCount++
+        val myCount = queryDatabase(db, myTableName).count { it.state == 0 && it.data.isNotEmpty() }
         val channel = NotificationChannel(
             CHANNEL_ID,
             "默认前台通知",
@@ -193,7 +157,6 @@ class FloatingBallService : Service(), View.OnTouchListener {
         super.onDestroy()
         db.close()
         SERVICE_RUNNING_CHECK = false
-        handler.removeCallbacksAndMessages(null)
         if (::floatingView.isInitialized) windowManager.removeView(floatingView)
     }
 
@@ -236,48 +199,5 @@ class FloatingBallService : Service(), View.OnTouchListener {
             }
         }
         return true
-    }
-
-    @SuppressLint("SetTextI18n")
-    private fun calTime() {
-
-        //返回到悬浮窗会立即执行  每分钟也会自动执行
-        //因为要计算时间 所以就没有直接用LocalData
-        val calNow = Calendar.getInstance().apply {
-            get(Calendar.YEAR)
-            get(Calendar.MONTH)
-            get(Calendar.DAY_OF_MONTH)
-            get(Calendar.HOUR_OF_DAY)
-            get(Calendar.MINUTE)
-        }.time.time
-
-        //遍历相减
-        itemList = queryDatabase(db, myTableName)
-        for (i in 0 until itemList.size)
-            if (itemList[i].remindTime.isNotEmpty() && itemList[i].state == 0) {
-                //[2023, 5, 30, 6, 30]
-                val outputArray = itemList[i].remindTime.replace("_", " ").split(" ").toTypedArray()
-                //获取计划时间
-                val calPlan = Calendar.getInstance().apply {
-                    set(Calendar.YEAR, outputArray[0].toInt())
-                    set(Calendar.MONTH, outputArray[1].toInt() - 1) //5月份对应的月份值为4
-                    set(Calendar.DAY_OF_MONTH, outputArray[2].toInt())
-                    set(Calendar.HOUR_OF_DAY, outputArray[3].toInt())
-                    set(Calendar.MINUTE, outputArray[4].toInt())
-                }.time.time
-                val differenceInMinutes = ((calPlan - calNow) / (1000 * 60)) // 毫秒转换为分钟
-                //10分钟的时候提醒一下 然后开始显示文字
-                if (differenceInMinutes == 0L) myVibrate(this, 2000) //如果时间到了也要振动2秒
-                //1-11 minute
-                if (differenceInMinutes in 2..11) {
-                    textView.isVisible = true
-                    textView.text = "$differenceInMinutes 分钟"
-                } else if (differenceInMinutes == 1L) {
-                    textView.isVisible = true
-                    textView.text = "小于1分钟"
-                } else if (differenceInMinutes < 0) {
-                    textView.isVisible = false
-                }
-            }
     }
 }

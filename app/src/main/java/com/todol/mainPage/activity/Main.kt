@@ -4,32 +4,44 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
+import android.graphics.PixelFormat
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.util.Log
+import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.cardview.widget.CardView
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
 import androidx.core.view.isVisible
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.permissionx.guolindev.PermissionX
 import com.todol.BaseActivity
 import com.todol.R
 import com.todol.ShowInfo
 import com.todol.User
 import com.todol.createFileInDownloadsOnText
+import com.todol.database.DatabaseBackup
+import com.todol.database.DatabaseRestore
+import com.todol.database.archiveDate
+import com.todol.sync.GiteeSettingsActivity
+import com.todol.sync.TodolSync
 import com.todol.database.MyDatabaseHelper
 import com.todol.filePerDay
 import com.todol.getGlobalData
@@ -45,7 +57,6 @@ import com.todol.queryUserStar
 import com.todol.setViewVisible
 import com.todol.startAnim
 import com.todol.startMyDialog
-import com.todol.windows.activity.FILE_CHOOSER_CHECK
 import com.todol.windows.service.FloatingBallService
 import com.todol.windows.service.INPUT_WINDOWS_POSITION_X
 import com.todol.windows.service.INPUT_WINDOWS_POSITION_Y
@@ -95,7 +106,13 @@ private var scrollY = 0
 
 class Main : BaseActivity() {
 
+    companion object {
+        private const val REQUEST_STORAGE_CODE = 1001
+    }
+
     private lateinit var floatingBallService: Intent
+
+    private var overlayErrorShown = false //记录上一次是不是因为没权限挡在提示页，用于开好后给一次提示
 
     //数据库
     private lateinit var dbHelper: MyDatabaseHelper
@@ -172,14 +189,19 @@ class Main : BaseActivity() {
 
     private lateinit var importDataTV: TextView
     private lateinit var exportDataTV: TextView
+    private lateinit var backupDatabaseTV: TextView
+    private lateinit var restoreDatabaseTV: TextView
+    private lateinit var giteeBackupTV: TextView
+    private val openDatabaseDocument = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) importDatabaseBackup(uri) }
+    private val createBackupDocument = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri -> if (uri != null) exportDatabaseBackup(uri) }
     private lateinit var starTV: TextView
     private lateinit var statisticTV: TextView
 
     private lateinit var contactMeTV: TextView
-
-    private var showInfoList = ArrayList<ShowInfo>()
-
-    private lateinit var tempItemList: MutableList<User>
 
     @RequiresApi(Build.VERSION_CODES.R)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -205,48 +227,32 @@ class Main : BaseActivity() {
         HINT_CHECK = !(getGlobalData(this, "HINT_CHECK", Boolean) as Boolean) //默认拿true
 
         //数据每天归档
-        filePerDay(this, db, dbHelper)
+        filePerDay(this, db)
+        TodolSync.schedule(this)
 
-        //TODO ArrayList是java类 但较为过时 可能会导致性能损失 最终需要修改
-        val finalOutcome = getTableNames(dbHelper).filter { it.startsWith("_") && !it.contains("SHORT") && !it.contains("LONG") }
-        //不要修改！ 不要修改！ 不要修改！
-        if (finalOutcome.size == 0) showInfoList.add(ShowInfo("时间", 0, "内容", "", 0L, "", "", ""))
-        else {
-            val tempList = mutableListOf<String>()
-            for (j in finalOutcome.indices)
-                if (finalOutcome[j].isNotEmpty()) {
-                    tempItemList = queryDatabase(db, finalOutcome[j])
-                    //endTime只需要日期 不需要全部
-                    for (i in 0 until tempItemList.size) {
-                        val temp = tempItemList[i].endTime.split("_").toTypedArray()
-                        //防止日期相同
-                        if ("${temp[0]}年${temp[1]}月${temp[2]}日" !in tempList) {
-                            showInfoList.add(
-                                ShowInfo(
-                                    "${temp[0]}年${temp[1]}月${temp[2]}日",
-                                    tempItemList.size,
-                                    tempItemList[tempItemList.size - 1].data,
-                                    tempItemList[tempItemList.size - 1].startTime,
-                                    0L,
-                                    "",
-                                    tempItemList[tempItemList.size - 1].filePath,
-                                    tempItemList[tempItemList.size - 1].uid,
-                                )
-                            )
-                            tempList.add("${temp[0]}年${temp[1]}月${temp[2]}日")
-                        }
-                    }
-                }
-        }
-        val backAniCheck = intent.getBooleanExtra("AniCheck", true) //返回时不加载动画
-        val adapter = MyFirstAdapter(this, showInfoList.asReversed().toMutableList() as ArrayList<ShowInfo>, backAniCheck)
-        recyclerView.adapter = adapter
         recyclerView.layoutManager = LinearLayoutManager(this)
-        recyclerView.scrollToPosition(CHOOSE_POSITION)
+        loadHistory()
         scrollView.post {
             scrollView.scrollTo(0, scrollY)
         }
 
+    }
+
+    private fun loadHistory() {
+        val history = ArrayList<ShowInfo>()
+        val dates = getTableNames(dbHelper).mapNotNull { table ->
+            archiveDate(table)?.let { table to it }
+        }.sortedByDescending { it.second }
+        for ((table, date) in dates) {
+            val notes = queryDatabase(db, table)
+            val last = notes.lastOrNull() ?: continue
+            val label = String.format(java.util.Locale.ROOT, "%d年%d月%d日", date.year, date.monthValue, date.dayOfMonth)
+            history.add(ShowInfo(label, notes.size, last.data, last.startTime, 0L, "", last.filePath, last.uid))
+        }
+        if (history.isEmpty()) history.add(ShowInfo("时间", 0, "内容", "", 0L, "", "", ""))
+        val animate = intent.getBooleanExtra("AniCheck", true)
+        recyclerView.adapter = MyFirstAdapter(this, history, animate)
+        recyclerView.scrollToPosition(CHOOSE_POSITION.coerceIn(0, history.lastIndex))
     }
 
     private fun initGlobalData() {
@@ -358,6 +364,9 @@ class Main : BaseActivity() {
 
         importDataTV = findViewById(R.id.mainImportDataCV)
         exportDataTV = findViewById(R.id.mainExportDataTV)
+        backupDatabaseTV = findViewById(R.id.mainBackupDatabaseTV)
+        restoreDatabaseTV = findViewById(R.id.mainRestoreDatabaseTV)
+        giteeBackupTV = findViewById(R.id.mainGiteeBackupTV)
         starTV = findViewById(R.id.mainStarTV)
         statisticTV = findViewById(R.id.mainStatisticTV)
 
@@ -368,10 +377,8 @@ class Main : BaseActivity() {
     @SuppressLint("ClickableViewAccessibility", "SetTextI18n")
     private fun initListeners() {
         errorTV.setOnClickListener {
-            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-            val uri = Uri.fromParts("package", packageName, null)
-            intent.data = uri
-            startActivity(intent)
+            //直接跳「显示在其他应用上层」开关页，开启后返回本页会自动重新检测
+            openOverlaySettings()
         }
 
         scrollView.viewTreeObserver.addOnScrollChangedListener {
@@ -661,6 +668,23 @@ class Main : BaseActivity() {
             }
         }
 
+        backupDatabaseTV.setOnClickListener {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                exportDatabaseBackup(null)
+            } else {
+                createBackupDocument.launch(DatabaseBackup.fileName())
+            }
+        }
+
+        restoreDatabaseTV.setOnClickListener {
+            startMyDialog(this, "导入完整数据库", "选择 TODOL 导出的 .db 文件。已有待办按标识去重，保留本机版本。") {
+                openDatabaseDocument.launch(arrayOf("*/*"))
+            }
+        }
+        giteeBackupTV.setOnClickListener {
+            startActivity(Intent(this, GiteeSettingsActivity::class.java))
+        }
+
         starTV.setOnClickListener {
             startAnim(this, it)
             val showInfoList = queryUserStar(db)
@@ -699,45 +723,152 @@ class Main : BaseActivity() {
 //        throw Exception("自定义测试崩溃信息")
 
         //如果用户本来就打开了怎么办?
-        if (FILE_CHOOSER_CHECK) { //避免加载时出现首页，我直接返回
-            finish()
-            overridePendingTransition(0, 0)
+        refreshPermissionView()
+    }
+
+    /**
+     * 每次回到前台都重新判定一次权限，判定结果就是界面的唯一依据。
+     *
+     * 原来这里用 PermissionX 把「悬浮窗 + 读写存储」一次性打包申请，并且只认它的
+     * allGranted 回调，于是出现两个坑：
+     * 1. PermissionX 在没注册 onExplainRequestReason 时会直接跳过 SYSTEM_ALERT_WINDOW
+     *    的申请（它不敢替你弹系统页），悬浮窗权限永远拿不到；
+     * 2. Android 13（API 33）起 READ/WRITE_EXTERNAL_STORAGE 已废弃，targetSdk 33+ 的
+     *    App 申请它们会被系统静默拒绝、不弹任何对话框，allGranted 永远为 false。
+     * 两条叠加的结果就是：用户明明在系统设置里把开关打开了，App 还是显示「权限被拒绝」，
+     * 清后台重进也没用。
+     *
+     * 现在改成：悬浮窗权限单独判定（Settings.canDrawOverlays + 实建窗口实测），
+     * 存储权限只影响导出/导入/附件，单独申请、失败也不拦人。
+     */
+    private fun refreshPermissionView() {
+        if (hasOverlayPermission()) {
+            setViewVisible(listOf(topLL, listLL), true)
+            setViewVisible(listOf(errorTV), false)
+            if (overlayErrorShown) {
+                overlayErrorShown = false
+                myToast(this, "悬浮窗权限已开启")
+            }
+            ensureNoteFolder()
+            requestStoragePermissionQuietly()
+            if (SERVICE_RUNNING_CHECK) { //控制悬浮窗存在时不要出现球形悬浮窗
+                floatingBallService = Intent(this, FloatingBallService::class.java)
+                startService(floatingBallService)
+            }
+        } else {
+            overlayErrorShown = true
+            setViewVisible(listOf(errorTV), true)
+            setViewVisible(listOf(topLL, listLL), false)
+            errorTV.text = "${getString(R.string.tryAgain)}\n\n${debugInfo()}"
         }
-        //默认显示
-        setViewVisible(listOf(errorTV), true)
-        setViewVisible(listOf(topLL, listLL), false)
-        PermissionX.init(this).permissions(
-            Manifest.permission.SYSTEM_ALERT_WINDOW,
-            Manifest.permission.READ_EXTERNAL_STORAGE,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE
-        ).request { allGranted, _, _ ->
-            if (allGranted) {
-                run { //初始化文件夹
-                    val downloadDirectory = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    val filePath = downloadDirectory.absolutePath + "/TODOL_SP_DATA"
-                    val tempFile = File(filePath)
-                    if (!tempFile.exists()) { //仅当文件夹不存在时创建
-                        tempFile.mkdirs()
-                        val readme = File("$filePath/README.txt")
-                        if (!readme.exists()) readme.createNewFile()
-                        val image = File("$filePath/image")
-                        if (!image.exists()) image.mkdir()
-                        val audio = File("$filePath/audio")
-                        if (!audio.exists()) audio.mkdir()
-                        val video = File("$filePath/video")
-                        if (!video.exists()) video.mkdir()
-                        readme.writeText("这个文件夹用来存储引用文件、导出数据文件、导入数据文件(需要手动转移)，如无必要请勿删除，如果引用文件内存过大可在TODOL中逐个删除")
-                    }
-                }
-                setViewVisible(listOf(topLL, listLL), true)
-                setViewVisible(listOf(errorTV), false)
-                run { //这里定义悬浮窗
-                    if (!SERVICE_RUNNING_CHECK) return@run //控制悬浮窗存在时不要出现球形悬浮窗
-                    floatingBallService = Intent(this, FloatingBallService::class.java)
-                    startService(floatingBallService)
-                }
+    }
+
+    /**
+     * 悬浮窗权限判定。
+     * 主判据是系统的 Settings.canDrawOverlays(context)，也就是你说的系统 API，不再靠
+     * 「窗口有没有创建成功」去反推。
+     * 额外补一次实测：部分 ROM（荣耀 MagicOS、MIUI）下 canDrawOverlays() 会漏报 false，
+     * 如果真的能往屏幕上加一个 1px 的窗口，那说明权限其实可用，就按可用处理。
+     */
+    private fun hasOverlayPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        if (Settings.canDrawOverlays(this)) return true
+        return canReallyAddOverlay()
+    }
+
+    private fun canReallyAddOverlay(): Boolean {
+        val wm = getSystemService(WINDOW_SERVICE) as? WindowManager ?: return false
+        val probe = View(this)
+        val params = WindowManager.LayoutParams(
+            1, 1,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.START or Gravity.TOP
+            x = 0
+            y = 0
+        }
+        return try {
+            wm.addView(probe, params)
+            wm.removeView(probe)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /**
+     * 直接跳「显示在其他应用上层」这个开关页，不再先跳应用详情页让用户自己找。
+     * 各家 ROM 对这个 Action 的支持不一致，所以准备了三级降级。
+     */
+    private fun openOverlaySettings() {
+        val candidates = listOf(
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        )
+        for (candidate in candidates) {
+            try {
+                startActivity(candidate)
+                return
+            } catch (e: Exception) {
+                //换下一个
             }
         }
+        myToast(this, "打不开设置页，请手动到 设置 → 应用 → TODOL → 显示在其他应用上层 开启")
+    }
+
+    /**
+     * 存储权限只服务导出/导入/附件，和悬浮窗无关，所以单独申请、被拒也不影响进入主页。
+     * Android 13（API 33）起这两个权限已被系统废弃，申请只会被静默拒绝，干脆不再申请。
+     */
+    private fun requestStoragePermissionQuietly() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            == PackageManager.PERMISSION_GRANTED
+        ) return
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ),
+            REQUEST_STORAGE_CODE
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_STORAGE_CODE) ensureNoteFolder() //没给也继续，不拦人
+    }
+
+    //初始化文件夹（Android 11+ 可能因为没有存储权限失败，不能让它把主界面带崩）
+    private fun ensureNoteFolder() {
+        try {
+            val downloadDirectory =
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            File(downloadDirectory, "TODOL_SP_DATA").mkdirs()
+        } catch (e: Exception) {
+            //拿不到存储就不建目录，笔记本身存在 SQLite 里，不受影响
+        }
+    }
+
+    //出问题时的现场信息，让用户截个图就能定位，不用来回猜
+    private fun debugInfo(): String {
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        } catch (e: Exception) {
+            "?"
+        }
+        return "机型：${Build.MANUFACTURER} ${Build.MODEL}\n" +
+                "系统：Android ${Build.VERSION.RELEASE}（API ${Build.VERSION.SDK_INT}）\n" +
+                "canDrawOverlays=${Settings.canDrawOverlays(this)}\n" +
+                "版本：$version"
     }
 
     //为什么onRestart需要重启服务
@@ -768,6 +899,64 @@ class Main : BaseActivity() {
         super.onBackPressed()
         finish()
         overridePendingTransition(0, 0)
+    }
+
+    private fun importDatabaseBackup(document: Uri) {
+        val target = db
+        val context = applicationContext
+        restoreDatabaseTV.isEnabled = false
+        restoreDatabaseTV.text = "正在导入数据库…"
+        target.acquireReference()
+        Thread {
+            val result = runCatching { DatabaseRestore.importFile(context, target, document) }
+            target.releaseReference()
+            runOnUiThread {
+                if (!isDestroyed) {
+                    restoreDatabaseTV.isEnabled = true
+                    restoreDatabaseTV.text = "导入完整数据库"
+                }
+                result.onSuccess { outcome ->
+                    if (!isDestroyed) {
+                        loadHistory()
+                        if (INPUT_WINDOWS_RUNNING_CHECK) startService(Intent(this, InputWindows::class.java))
+                    }
+                    TodolSync.schedule(context)
+                    val report = String.format(
+                        "导入 %d 条，已有 %d 条，新增 %d 条收藏",
+                        outcome.added, outcome.existing, outcome.favorites
+                    )
+                    myToastLong(context, report)
+                }.onFailure {
+                    Log.e("TODOL", "SQLite import rejected", it)
+                    myToastLong(context, "导入失败，请选择可读取的 TODOL 完整数据库")
+                }
+            }
+        }.start()
+    }
+
+    private fun exportDatabaseBackup(document: Uri?) {
+        val source = db
+        val context = applicationContext
+        backupDatabaseTV.isEnabled = false
+        backupDatabaseTV.setText(R.string.backup_database_running)
+        source.acquireReference()
+        Thread {
+            val message = try {
+                DatabaseBackup.export(context, source, document)
+            } catch (exception: Exception) {
+                Log.e("TODOL", "SQLite backup failed", exception)
+                context.getString(R.string.backup_database_failed)
+            } finally {
+                source.releaseReference()
+            }
+            runOnUiThread {
+                if (!isDestroyed) {
+                    backupDatabaseTV.isEnabled = true
+                    backupDatabaseTV.setText(R.string.backup_database)
+                }
+                myToastLong(context, message)
+            }
+        }.start()
     }
 
     override fun onDestroy() {

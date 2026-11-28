@@ -32,17 +32,6 @@
                 app:cardBackgroundColor="@color/white"
                 app:cardCornerRadius="5dp" />
 
-            <ImageView
-                android:id="@+id/secondFileIV"
-                android:layout_width="50dp"
-                android:layout_height="50dp"
-                android:layout_gravity="center"
-                android:layout_margin="5dp"
-                android:contentDescription="File"
-                android:padding="5dp"
-                android:src="@drawable/ic_next"
-                android:visibility="gone" />
-
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"

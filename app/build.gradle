@@ -13,8 +13,8 @@ android {
         applicationId "com.todol.release"
         minSdk 28
         targetSdk 34
-        versionCode 1
-        versionName "3.0"
+        versionCode 6
+        versionName "4.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -32,10 +32,21 @@ android {
     kotlinOptions {
         jvmTarget = '1.8'
     }
+    packagingOptions {
+        resources {
+            excludes += ['META-INF/DEPENDENCIES', 'META-INF/LICENSE', 'META-INF/LICENSE.txt',
+                         'META-INF/NOTICE', 'META-INF/NOTICE.txt', 'META-INF/versions/**']
+        }
+    }
+
     namespace 'com.todol'
 }
 
 dependencies {
+    implementation('org.eclipse.jgit:org.eclipse.jgit:5.13.3.202401111512-r') {
+        exclude group: 'com.jcraft', module: 'jsch'
+    }
+    implementation 'org.slf4j:slf4j-nop:1.7.36'
 
     //noinspection GradleDependency
     implementation 'androidx.core:core-ktx:1.8.0'
@@ -48,9 +59,6 @@ dependencies {
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.4.0'
 
     implementation 'com.guolindev.permissionx:permissionx:1.7.1'
-
-    //Glide
-    implementation 'com.github.bumptech.glide:glide:4.16.0'
 
     //Gson
     implementation 'com.google.code.gson:gson:2.10.1'

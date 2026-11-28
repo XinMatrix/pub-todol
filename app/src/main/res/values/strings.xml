@@ -2,7 +2,7 @@
     <string name="app_name">TODOL</string>
     <!--    <string name="app_name">TODOL内测版</string>-->
     <!--    <string name="app_name">TODOL发行版</string>-->
-    <string name="tryAgain">悬浮窗权限被拒绝请手动开启\n\n显示在其他应用上层 -> 允许\n\n(点击打开设置)</string>
+    <string name="tryAgain">悬浮窗权限未开启\n\n需要允许「显示在其他应用上层」\n\n(点这里去开启，返回后自动重新检测)</string>
     <string name="help">HELP</string>
     <string name="introduce">\t\t\t\tTODOL是一款悬浮窗记事软件，特点是高效，快捷，安全，小巧，适用于所有需要经常记录想法、待办、事件的人</string>
     <string name="useMethod">\t\t\t\tTODOL的特殊操作如下\n1.快速点击绿色区域关闭输入页\n2.长按绿色区域切换长短期笔记\n3.拖动绿色区域移动输入视图\n4.快速双击输入框复制文本内容\n5.长按输入框进入其子集\n6.长按两秒关闭圆形悬浮窗</string>

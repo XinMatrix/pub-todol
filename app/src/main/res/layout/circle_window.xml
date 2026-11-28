@@ -13,14 +13,8 @@
         android:layout_width="40dp"
         android:layout_height="40dp"
         android:alpha="0.8"
-        android:contentDescription="Circle"
+        android:contentDescription="打开 TODOL"
         android:src="@drawable/shape_green" />
 
-    <TextView
-        android:id="@+id/circleTextView"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:textColor="@color/white"
-        android:textSize="11sp" />
 
 </LinearLayout>
