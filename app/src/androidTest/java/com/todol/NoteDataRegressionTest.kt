@@ -104,6 +104,35 @@ class NoteDataRegressionTest {
         }
     }
 
+    @Test
+    fun previousDaySnapshotDoesNotIncludeTodayEdit() {
+        val folder = File(context.cacheDir, "daily-cutoff-test").apply { mkdirs() }
+        val isolated = object : android.content.ContextWrapper(context) {
+            override fun getNoBackupFilesDir(): File = folder
+            override fun getSharedPreferences(name: String, mode: Int) =
+                super.getSharedPreferences("daily-cutoff-test-$name", mode)
+        }
+        val config = com.todol.sync.GiteeConfig(isolated)
+        val previous = java.time.LocalDate.of(2026, 11, 20)
+        val today = previous.plusDays(1)
+        try {
+            config.save("example/temporary", "synthetic-test-token", true)
+            config.startDailyTracking(previous)
+            temporaryDb { db ->
+                add(db, "fixture", "昨天的内容")
+                com.todol.sync.DailyBackup.beforeChange(isolated, db, today)
+                updateInputData(db, "SHORT", queryDatabase(db, "SHORT").single().id, "今天的改动")
+                add(db, "today", "今天新增")
+                val cutoff = com.todol.sync.DailyBackup.closedDay(isolated, db, previous, null, today, previous)
+                assertEquals(previous, cutoff?.first)
+                assertEquals(listOf("昨天的内容"), cutoff?.second?.get("SHORT")?.map { it.data })
+                assertEquals(listOf("今天的改动", "今天新增"), queryDatabase(db, "SHORT").map { it.data })
+            }
+        } finally {
+            config.clear()
+            folder.deleteRecursively()
+        }
+    }
     private fun count(db: SQLiteDatabase, table: String): Int =
         db.rawQuery("SELECT COUNT(*) FROM [$table]", null).use { cursor ->
             check(cursor.moveToFirst())

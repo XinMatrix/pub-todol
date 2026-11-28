@@ -19,7 +19,7 @@ import java.io.File
 internal object TodolGitBackup {
     fun push(
         directory: File, remote: String, branch: String, credentials: CredentialsProvider?,
-        records: Map<String, ByteArray>,
+        records: Map<String, ByteArray>, installation: String? = null,
     ): Boolean {
         val head = "refs/heads/" + branch
         require(Repository.isValidRefName(head))
@@ -37,7 +37,7 @@ internal object TodolGitBackup {
                 }
                 val repo = git.repository
                 val base = if (exists) checkNotNull(repo.resolve(tracking)) else null
-                val commit = buildCommit(repo, base, records, person) ?: return false
+                val commit = buildCommit(repo, base, records, person, installation) ?: return false
                 repo.updateRef(local).apply { setNewObjectId(commit) }.forceUpdate()
                 val statuses = git.push().setRemote(remote).setRefSpecs(RefSpec(local + ":" + head))
                     .setCredentialsProvider(credentials).setTimeout(90).call()
@@ -53,7 +53,7 @@ internal object TodolGitBackup {
     }
 
     private fun buildCommit(
-        repo: Repository, base: ObjectId?, records: Map<String, ByteArray>, person: PersonIdent,
+        repo: Repository, base: ObjectId?, records: Map<String, ByteArray>, person: PersonIdent, installation: String?,
     ): ObjectId? {
         RevWalk(repo).use { walk ->
             val oldTree = base?.let { walk.parseCommit(it).tree }
@@ -61,7 +61,24 @@ internal object TodolGitBackup {
                 else DirCache.read(walk.objectReader, oldTree)
             repo.newObjectInserter().use { inserter ->
                 val editor = cache.editor()
+                if (installation != null) {
+                    val legacyPath = Regex("todol/${Regex.escape(installation)}/[0-9a-f]{2}/[0-9a-f]{64}\\.md")
+                    for (index in 0 until cache.entryCount) {
+                        val old = cache.getEntry(index)
+                        if (legacyPath.matches(old.pathString)) {
+                            editor.add(DirCacheEditor.DeletePath(old.pathString))
+                        }
+                    }
+                }
                 for ((path, content) in records) {
+                    val previous = cache.getEntry(path)
+                    if (installation != null && previous != null) {
+                        val prefix = if (path.startsWith("finished/")) BackupDocuments.FINISHED_HEADER else BackupDocuments.NOW_HEADER
+                        val firstLine = repo.open(previous.objectId).openStream().bufferedReader(Charsets.UTF_8).use {
+                            it.readLine()
+                        }
+                        check(firstLine?.startsWith(prefix) == true) { "备份路径有同名文件，请先在 Gitee 中移开该文件" }
+                    }
                     val objectId = inserter.insert(Constants.OBJ_BLOB, content)
                     editor.add(object : DirCacheEditor.PathEdit(path) {
                         override fun apply(entry: DirCacheEntry) {

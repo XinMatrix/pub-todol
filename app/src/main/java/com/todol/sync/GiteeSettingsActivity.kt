@@ -39,7 +39,7 @@ class GiteeSettingsActivity : AppCompatActivity() {
 
         column.addView(button("返回") { finish() })
         column.addView(label("Gitee 备份", 28, true))
-        column.addView(label("每条待办保存为一个可检索的文件，提交记录保留历史。", 15))
+        column.addView(label("已完成按完成日期归档，未完成按备份日期保存。", 15))
         column.addView(label("私有仓库", 14, true))
         repository = input("https://gitee.com/owner/repo", InputType.TYPE_TEXT_VARIATION_URI).apply {
             setText(config.repository)
@@ -53,12 +53,13 @@ class GiteeSettingsActivity : AppCompatActivity() {
         token.isSaveEnabled = false
         column.addView(token)
         automatic = Switch(this).apply {
-            text = "有改动后自动备份"
+            text = "每天中午 12 点自动备份"
             setTextColor(color(R.color.todo_ink))
             isChecked = config.automatic
             minHeight = dp(54)
         }
         column.addView(automatic)
+        column.addView(label("备份截至前一天的记录。离线或系统延迟时，恢复后补备。", 14))
         status = label(config.lastStatus.ifEmpty { "尚未备份" }, 14)
         status.accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
         column.addView(status)
@@ -110,7 +111,7 @@ class GiteeSettingsActivity : AppCompatActivity() {
                 failure.message?.takeIf {
                     it in setOf("请先配置 Gitee 备份", "请使用私有仓库备份待办",
                         "无法访问该 Gitee 仓库，请检查地址和令牌", "仓库正在更新，稍后可重试",
-                        "仓库拒绝写入，请检查令牌和分支权限")
+                        "仓库拒绝写入，请检查令牌和分支权限", "备份路径有同名文件，请先在 Gitee 中移开该文件")
                 } ?: "备份未完成，请检查网络和仓库权限后重试"
             } catch (_: Exception) {
                 "备份未完成，请检查网络和仓库权限后重试"

@@ -126,16 +126,29 @@
             android:paddingStart="10dp"
             android:paddingEnd="10dp">
 
-            <TextView
-                android:id="@+id/showTextView"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:accessibilityLiveRegion="polite"
-                android:ellipsize="end"
-                android:focusable="false"
-                android:maxLines="1"
-                android:textColor="@color/todo_muted"
-                android:textSize="13sp" />
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <View
+                    android:id="@+id/inputWindowsAniIV"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/showTextView"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:accessibilityLiveRegion="polite"
+                    android:ellipsize="end"
+                    android:focusable="false"
+                    android:maxLines="1"
+                    android:textColor="@color/todo_muted"
+                    android:textSize="13sp" />
+            </FrameLayout>
         </LinearLayout>
     </LinearLayout>
 </androidx.cardview.widget.CardView>

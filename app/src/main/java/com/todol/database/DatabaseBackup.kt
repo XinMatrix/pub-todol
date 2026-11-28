@@ -25,19 +25,7 @@ object DatabaseBackup {
     fun export(context: Context, database: SQLiteDatabase, document: Uri?): String {
         val snapshot = File.createTempFile("todol-database-", ".db", context.cacheDir)
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                database.execSQL("VACUUM INTO ?", arrayOf(snapshot.absolutePath))
-            } else {
-                copyLegacyDatabase(database, snapshot)
-            }
-            SQLiteDatabase.openDatabase(
-                snapshot.absolutePath, null,
-                SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
-            ).use { copy ->
-                check(DatabaseUtils.stringForQuery(copy, "PRAGMA quick_check", null) == "ok") {
-                    "SQLite snapshot failed verification"
-                }
-            }
+            createSnapshot(database, snapshot)
             if (document != null) {
                 writeSnapshot(context, snapshot, document)
                 return "已保存到你选择的位置"
@@ -51,6 +39,22 @@ object DatabaseBackup {
             throw exception
         } finally {
             SQLiteDatabase.deleteDatabase(snapshot)
+        }
+    }
+
+    internal fun createSnapshot(database: SQLiteDatabase, snapshot: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            database.execSQL("VACUUM INTO ?", arrayOf(snapshot.absolutePath))
+        } else {
+            copyLegacyDatabase(database, snapshot)
+        }
+        SQLiteDatabase.openDatabase(
+            snapshot.absolutePath, null,
+            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+        ).use { copy ->
+            check(DatabaseUtils.stringForQuery(copy, "PRAGMA quick_check", null) == "ok") {
+                "SQLite snapshot failed verification"
+            }
         }
     }
 

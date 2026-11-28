@@ -25,7 +25,7 @@ TODOL 是我（陈鑫 / XinMatrix）在大二（2023 年 5 月）用 Kotlin 手�
 
 导入时以待办标识去重并保留本机版本。新手机可以直接通过完整数据库恢复历史和收藏。旧版文本导出仍可导入，但其内容范围取决于当时的导出版本。旧版附件路径保留在数据库中，原附件在「下载 / TODOL_SP_DATA」的 image、audio、video 子目录中。
 
-在「Gitee 备份设置」填入已有私有仓库地址和有写权限的访问令牌。可以立即备份，也可以开启有改动后自动备份。每条待办以 UTF-8 Markdown 文件写入仓库，提交记录保留各次版本。不同安装实例使用独立目录。完整恢复仍使用 SQLite 文件。
+在「Gitee 备份设置」填入已有私有仓库地址和有写权限的访问令牌。可以立即备份，也可以开启每天本地时间中午 12 点自动备份截至前一天的记录。离线时会在联网后补备最新可用的快照。已完成待办按完成日期写入 `finished/YYYY_MM_DD.txt`，同一天内按完成时间排序。未完成待办按快照日期写入 `now/YYYY_MM_DD.txt`。原先的分散文件在同一安装实例首次使用新格式后从仓库当前目录移走，可以通过 Git 历史查看。完整恢复使用 SQLite 文件。
 
 ## 构建
 
@@ -39,7 +39,7 @@ TODOL 是我（陈鑫 / XinMatrix）在大二（2023 年 5 月）用 Kotlin 手�
 | 语言 | Kotlin |
 | minSdk | 28（Android 9+） |
 | compileSdk / targetSdk | 34 |
-| 版本 | 4.0.1 |
+| 版本 | 4.0.2 |
 | 主要依赖 | AndroidX、Material Components、PermissionX、JGit、Gson |
 
 > Android 14（targetSdk 34）要求前台服务声明类型，本项目已适配 `FOREGROUND_SERVICE_TYPE_DATA_SYNC`。若你改动悬浮球服务，请不要删掉 `startForeground(...)` 里的类型参数，否则在 Android 14+ 会崩溃。

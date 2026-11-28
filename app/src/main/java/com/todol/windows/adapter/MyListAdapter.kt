@@ -25,7 +25,7 @@ import com.todol.dropKeyBoard
 import com.todol.mainPage.activity.INPUT_SIZE_INDEX
 import com.todol.mainPage.activity.INPUT_SIZE_LIST
 import com.todol.queryDatabase
-import com.todol.sync.TodolSync
+import com.todol.sync.DailyBackup
 import com.todol.updateChild
 import com.todol.updateDayCheck
 import com.todol.updateInputData
@@ -81,8 +81,8 @@ internal class MyListAdapter(
             fun trackText() {
                 watcher = editText.doAfterTextChanged { text ->
                     if (active()) {
+                        DailyBackup.beforeChange(context, db)
                         updateInputData(db, table, note.id, text.toString())
-                        TodolSync.schedule(context)
                     }
                 }
             }
@@ -115,6 +115,7 @@ internal class MyListAdapter(
                     checkBox.isChecked -> NoteAction.COMPLETE
                     else -> NoteAction.REOPEN
                 }
+                DailyBackup.beforeChange(context, db)
                 if (applyNoteAction(db, table, note.uid, action)) {
                     onChange(note.uid, action)
                 } else {
@@ -129,6 +130,7 @@ internal class MyListAdapter(
                     return@setOnLongClickListener false
                 }
                 if (note.child != 1) {
+                    DailyBackup.beforeChange(context, db)
                     createSheetIfNotExists(db, note.uid)
                     updateChild(db, table, note.id, 1)
                 }
@@ -155,7 +157,9 @@ internal class MyListAdapter(
                     val taps = clicks
                     clicks = 0
                     if (!active() || !sameOffset) return@postDelayed
-                    if (taps == 3 && moveNoteBetweenLists(db, table, note.uid)) {
+                    if (taps != 3) return@postDelayed
+                    DailyBackup.beforeChange(context, db)
+                    if (moveNoteBetweenLists(db, table, note.uid)) {
                         showStatus(if (table == "SHORT") "已移至长期待办" else "已移至短期待办")
                         onChange(note.uid, null)
                     }

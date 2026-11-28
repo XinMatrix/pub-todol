@@ -8,55 +8,88 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import androidx.core.database.sqlite.transaction
 import com.todol.database.MyDatabaseHelper
-import com.todol.database.noteTables
-import com.todol.queryDatabase
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
+import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.atomic.AtomicLong
 
 internal object TodolSync {
-    private const val JOB_ID = 42007
-    internal val revision = AtomicLong()
+    private const val OLD_JOB_ID = 42007
+    internal const val JOB_ID = 42008
 
-    fun schedule(context: Context) {
+    fun schedule(context: Context, afterRun: Boolean = false) {
+        val jobs = context.getSystemService(JobScheduler::class.java)
+        if (jobs.getPendingJob(OLD_JOB_ID) != null) jobs.cancel(OLD_JOB_ID)
         val config = GiteeConfig(context)
         if (!config.automatic || !config.hasToken || config.repository.isEmpty()) return
-        revision.incrementAndGet()
-        val jobs = context.getSystemService(JobScheduler::class.java)
-        if (jobs.getPendingJob(JOB_ID) != null) return
+        if (!afterRun && jobs.getPendingJob(JOB_ID) != null) return
+        val now = ZonedDateTime.now()
+        val started = config.startDailyTracking(now.toLocalDate())
+        val runAt = DailyBackup.runAt(now, started, config.coveredThrough, afterRun)
         val job = JobInfo.Builder(JOB_ID, ComponentName(context, TodolSyncJob::class.java))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            .setMinimumLatency(30_000)
-            .setBackoffCriteria(60_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .setMinimumLatency(Duration.between(now, runAt).toMillis())
+            .setBackoffCriteria(30 * 60_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
             .setPersisted(true)
             .build()
         jobs.schedule(job)
     }
 
     fun cancel(context: Context) {
-        context.getSystemService(JobScheduler::class.java).cancel(JOB_ID)
+        val jobs = context.getSystemService(JobScheduler::class.java)
+        jobs.cancel(OLD_JOB_ID)
+        jobs.cancel(JOB_ID)
     }
 
     @Synchronized
     fun backup(context: Context): String {
-        val target = GiteeConfig(context).target()
+        val config = GiteeConfig(context)
+        val target = config.target()
+        val today = LocalDate.now()
+        val rows = MyDatabaseHelper(context).use { DailyBackup.currentRows(it.writableDatabase) }
+        val message = upload(context, target, today, BackupDocuments.render(today, rows))
+        if (config.repository == target.repository && config.automatic) {
+            // A manual upload includes today's data. Do not replace it with yesterday's state.
+            config.cover(today.minusDays(1))
+        }
+        return message
+    }
+
+    @Synchronized
+    fun backupDaily(context: Context): String? {
+        val config = GiteeConfig(context)
+        if (!config.automatic || !config.hasToken) return null
+        val now = ZonedDateTime.now()
+        val started = config.startDailyTracking(now.toLocalDate())
+        val through = DailyBackup.dueThrough(now)
+        val target = config.target()
+        val captured = MyDatabaseHelper(context).use { helper ->
+            DailyBackup.closedDay(context, helper.writableDatabase, started, config.coveredThrough,
+                config.lastWriteDay ?: started, through)
+        } ?: return null
+        val (date, rows) = captured
+        val message = upload(context, target, date, BackupDocuments.render(date, rows))
+        if (config.repository == target.repository && config.automatic) config.cover(date)
+        return message
+    }
+
+    private fun upload(context: Context, target: GiteeTarget, day: LocalDate, files: Map<String, ByteArray>): String {
         val branch = privateBranch(target)
-        val files = snapshot(context, target.installation)
-        val directory = java.io.File.createTempFile("todol-git-", null, context.cacheDir).apply {
+        val directory = File.createTempFile("todol-git-", null, context.cacheDir).apply {
             check(delete() && mkdir())
         }
         try {
             val credentials = UsernamePasswordCredentialsProvider("oauth2", target.token)
-            val written = TodolGitBackup.push(directory, target.url, branch, credentials, files)
+            val written = TodolGitBackup.push(directory, target.url, branch, credentials, files, target.installation)
             val time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
-            return if (written) "$time · 已备份 " + files.size + " 条" else "$time · 仓库已是最新"
+            return if (written) "$time · 已备份截至 $day" else "$time · 仓库已是最新"
         } finally {
             directory.deleteRecursively()
         }
@@ -80,42 +113,6 @@ internal object TodolSync {
             connection.disconnect()
         }
     }
-
-    private fun snapshot(context: Context, installation: String): Map<String, ByteArray> {
-        val rows = MyDatabaseHelper(context).use { helper ->
-            helper.writableDatabase.transaction(exclusive = false) {
-                noteTables().associateWith { queryDatabase(this, it) }
-            }
-        }
-        val files = linkedMapOf<String, ByteArray>()
-        val digest = MessageDigest.getInstance("SHA-256")
-        val hex = "0123456789abcdef"
-        for ((table, notes) in rows) {
-            for (note in notes) {
-                if (note.data.isBlank()) continue
-                val hash = digest.digest(note.uid.toByteArray(Charsets.UTF_8))
-                val key = buildString(hash.size * 2) {
-                    for (byte in hash) {
-                        val value = byte.toInt() and 0xff
-                        append(hex[value shr 4])
-                        append(hex[value and 0x0f])
-                    }
-                }
-                val path = "todol/$installation/${key.take(2)}/$key.md"
-                val markdown = buildString {
-                    appendLine(if (note.state == 1) "# 已完成" else "# 未完成")
-                    appendLine()
-                    appendLine("- 列表 " + table)
-                    appendLine("- 创建 " + note.startTime)
-                    if (note.endTime.isNotEmpty()) appendLine("- 完成 " + note.endTime)
-                    appendLine()
-                    note.data.lineSequence().forEach { appendLine("    " + it) }
-                }
-                files[path] = markdown.toByteArray(Charsets.UTF_8)
-            }
-        }
-        return files
-    }
 }
 
 class TodolSyncJob : JobService() {
@@ -124,14 +121,18 @@ class TodolSyncJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val config = GiteeConfig(this)
         if (!config.automatic || !config.hasToken) return false
-        val startRevision = TodolSync.revision.get()
+        if (params.jobId != TodolSync.JOB_ID) {
+            TodolSync.schedule(this)
+            return false
+        }
         worker = Thread {
-            val result = runCatching { TodolSync.backup(applicationContext) }
+            val result = runCatching { TodolSync.backupDaily(applicationContext) }
             if (!Thread.currentThread().isInterrupted) {
-                config.status(result.getOrElse { "自动备份失败，稍后重试" })
+                result.getOrNull()?.let(config::status)
+                if (result.isFailure) config.status("每日备份失败，稍后重试")
                 jobFinished(params, result.isFailure)
-                if (result.isSuccess && TodolSync.revision.get() != startRevision) {
-                    Handler(Looper.getMainLooper()).postDelayed({ TodolSync.schedule(applicationContext) }, 1_000)
+                if (result.isSuccess) {
+                    Handler(Looper.getMainLooper()).postDelayed({ TodolSync.schedule(applicationContext, afterRun = true) }, 1_000)
                 }
             }
         }.also(Thread::start)

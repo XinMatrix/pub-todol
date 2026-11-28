@@ -562,7 +562,7 @@
                             android:layout_marginStart="15dp"
                             android:layout_weight="1"
                             android:gravity="start|center"
-                            android:text="按钮区高度"
+                            android:text="功能区高度"
                             android:textColor="?attr/myTextColor"
                             android:textSize="20sp" />
 
@@ -618,7 +618,7 @@
                             android:layout_marginStart="15dp"
                             android:layout_weight="1"
                             android:gravity="start|center"
-                            android:text="触控板高度"
+                            android:text="底部托盘高度"
                             android:textColor="?attr/myTextColor"
                             android:textSize="20sp" />
 

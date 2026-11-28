@@ -7,6 +7,9 @@ import android.database.sqlite.SQLiteDatabase
 import android.graphics.PixelFormat
 import android.os.*
 import android.view.*
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.Animation
+import android.view.animation.TranslateAnimation
 import android.widget.*
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
@@ -15,7 +18,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.todol.*
 import com.todol.database.MyDatabaseHelper
 import com.todol.database.NoteAction
-import com.todol.sync.TodolSync
+import com.todol.sync.DailyBackup
+import com.todol.mainPage.activity.ANI_AVAILABLE_CHECK
 import com.todol.mainPage.activity.BUTTON_HEIGHT_INDEX
 import com.todol.mainPage.activity.BUTTON_HEIGHT_LIST
 import com.todol.mainPage.activity.SHOW_STRING
@@ -84,6 +88,7 @@ class InputWindows : Service(), View.OnTouchListener {
     private lateinit var pasteTV: TextView
     private lateinit var addAndTopLL: LinearLayout
 
+    private lateinit var completionSweep: View
     private lateinit var showTextView: TextView
     private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> updateEditActions() }
 
@@ -108,8 +113,6 @@ class InputWindows : Service(), View.OnTouchListener {
         dbHelper = MyDatabaseHelper(this)
         db = dbHelper.writableDatabase
 
-        setLLHeight(this, TOUCH_HEIGHT_LIST[TOUCH_HEIGHT_INDEX], touchLL)
-        setLLHeight(this, BUTTON_HEIGHT_LIST[BUTTON_HEIGHT_INDEX], addAndTopLL)
 
     }
 
@@ -137,6 +140,7 @@ class InputWindows : Service(), View.OnTouchListener {
         //动态组件
         recyclerView = floatingView.findViewById(R.id.inputWindowsRV)
         showTextView = floatingView.findViewById(R.id.showTextView)
+        completionSweep = floatingView.findViewById(R.id.inputWindowsAniIV)
 
 
         addTV = floatingView.findViewById(R.id.addTV)
@@ -171,6 +175,7 @@ class InputWindows : Service(), View.OnTouchListener {
             val nowTime = LocalTime.now()
             val nowDate = LocalDate.now()
             val fullTime = "${nowDate.year}_${nowDate.monthValue}_${nowDate.dayOfMonth}_${nowTime.hour}_${nowTime.minute}"
+            DailyBackup.beforeChange(this, db)
             if (myTableName.isSon()) insertUser(db, myTableName.split('I').last(), getUUID(), "", 0, "", 0, fullTime, "", "", "", "0", "0")
             else insertUser(db, myTableName, getUUID(), "", 0, "", 0, fullTime, "", "", "", "0", "0")
             val intent = Intent(this, InputWindows::class.java)
@@ -268,12 +273,14 @@ class InputWindows : Service(), View.OnTouchListener {
                     NoteAction.REOPEN -> "已恢复"
                     null -> showTextView.text.toString()
                 }
-                if (action == NoteAction.COMPLETE) myVibrate(this, 65)
+                if (action == NoteAction.COMPLETE) {
+                    myVibrate(this, 200)
+                    playCompletionSweep()
+                }
                 showTextView.text = status
                 showTextView.animate().cancel()
                 showTextView.alpha = 0.55f
                 showTextView.animate().alpha(1f).setDuration(160).start()
-                TodolSync.schedule(this)
                 refreshList(uid)
             },
             onChild = { note ->
@@ -311,7 +318,30 @@ class InputWindows : Service(), View.OnTouchListener {
         }
     }
 
+    private fun playCompletionSweep() {
+        if (ANI_AVAILABLE_CHECK) return
+        completionSweep.clearAnimation()
+        completionSweep.isVisible = true
+        val animation = TranslateAnimation(
+            Animation.RELATIVE_TO_PARENT, -1f, Animation.RELATIVE_TO_PARENT, 1f,
+            Animation.RELATIVE_TO_PARENT, 0f, Animation.RELATIVE_TO_PARENT, 0f,
+        ).apply {
+            duration = 1500
+            interpolator = AccelerateDecelerateInterpolator()
+            setAnimationListener(object : Animation.AnimationListener {
+                override fun onAnimationStart(animation: Animation) = Unit
+                override fun onAnimationRepeat(animation: Animation) = Unit
+                override fun onAnimationEnd(animation: Animation) {
+                    completionSweep.isVisible = false
+                }
+            })
+        }
+        completionSweep.startAnimation(animation)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        setLLHeight(this, TOUCH_HEIGHT_LIST[TOUCH_HEIGHT_INDEX], touchLL)
+        setLLHeight(this, BUTTON_HEIGHT_LIST[BUTTON_HEIGHT_INDEX], addAndTopLL)
 
         run { //重定义主题
             val colorIdList = when (THEME_INDEX) {
@@ -403,7 +433,9 @@ class InputWindows : Service(), View.OnTouchListener {
                     )
                 }
             }
-            addAndTopLL.setBackgroundColor(resources.getColor(colorIdList[0], theme))
+            val secondary = resources.getColor(colorIdList[0], theme)
+            addAndTopLL.setBackgroundColor(secondary)
+            completionSweep.setBackgroundColor(secondary)
             addTV.setTextColor(resources.getColor(colorIdList[1], theme))
             for (action in listOf(topTV, copyTV, pasteTV)) {
                 action.setTextColor(resources.getColor(colorIdList[2], theme))

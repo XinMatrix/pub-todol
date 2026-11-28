@@ -41,6 +41,7 @@ import com.todol.database.DatabaseBackup
 import com.todol.database.DatabaseRestore
 import com.todol.database.archiveDate
 import com.todol.sync.GiteeSettingsActivity
+import com.todol.sync.DailyBackup
 import com.todol.sync.TodolSync
 import com.todol.database.MyDatabaseHelper
 import com.todol.filePerDay
@@ -227,6 +228,7 @@ class Main : BaseActivity() {
         HINT_CHECK = !(getGlobalData(this, "HINT_CHECK", Boolean) as Boolean) //默认拿true
 
         //数据每天归档
+        DailyBackup.beforeChange(this, db)
         filePerDay(this, db)
         TodolSync.schedule(this)
 
@@ -630,6 +632,7 @@ class Main : BaseActivity() {
                 val importData = importDataFromFile(filePath)
                 val userDataMap = mutableMapOf<String, MutableList<User>>()
                 if (importData != null) {
+                    DailyBackup.beforeChange(this, db)
                     userDataMap.putAll(importData)
                     val userDataKeys = userDataMap.map { it.key } // [SHORT, LONG]
                     for (tableName in userDataKeys) for (user in userDataMap[tableName]!!)
@@ -908,7 +911,10 @@ class Main : BaseActivity() {
         restoreDatabaseTV.text = "正在导入数据库…"
         target.acquireReference()
         Thread {
-            val result = runCatching { DatabaseRestore.importFile(context, target, document) }
+            val result = runCatching {
+                DailyBackup.beforeChange(context, target)
+                DatabaseRestore.importFile(context, target, document)
+            }
             target.releaseReference()
             runOnUiThread {
                 if (!isDestroyed) {
@@ -920,7 +926,6 @@ class Main : BaseActivity() {
                         loadHistory()
                         if (INPUT_WINDOWS_RUNNING_CHECK) startService(Intent(this, InputWindows::class.java))
                     }
-                    TodolSync.schedule(context)
                     val report = String.format(
                         "导入 %d 条，已有 %d 条，新增 %d 条收藏",
                         outcome.added, outcome.existing, outcome.favorites

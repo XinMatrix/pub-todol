@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
+import java.time.LocalDate
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -22,6 +23,28 @@ internal class GiteeConfig(context: Context) {
     val hasToken: Boolean get() = prefs.contains("token")
     val lastStatus: String get() = prefs.getString("lastStatus", "").orEmpty()
 
+    val lastWriteDay: LocalDate? get() = date("dailyWrite")
+    val coveredThrough: LocalDate? get() = date("dailyCovered")
+
+    fun startDailyTracking(today: LocalDate): LocalDate {
+        date("dailyStart")?.let { return it }
+        prefs.edit().putString("dailyStart", today.toString())
+            .putString("dailyWrite", today.toString()).commit()
+        return today
+    }
+
+    fun recordChange(today: LocalDate) {
+        prefs.edit().putString("dailyWrite", today.toString()).commit()
+    }
+
+    fun cover(through: LocalDate) {
+        if (coveredThrough?.let { it >= through } == true) return
+        prefs.edit().putString("dailyCovered", through.toString()).commit()
+    }
+
+    private fun date(key: String): LocalDate? =
+        prefs.getString(key, null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
     fun status(message: String) {
         prefs.edit().putString("lastStatus", message).apply()
     }
@@ -34,6 +57,9 @@ internal class GiteeConfig(context: Context) {
         val secret = token.trim()
         require(secret.isNotEmpty() || repository == repo && hasToken) { "请填写该仓库的访问令牌" }
         val edit = prefs.edit().putString("repository", repo).putBoolean("automatic", enableAutomatic)
+        if (!enableAutomatic || !automatic || repository != repo) {
+            edit.remove("dailyStart").remove("dailyWrite").remove("dailyCovered")
+        }
         if (!prefs.contains("installation")) edit.putString("installation", UUID.randomUUID().toString())
         if (secret.isNotEmpty()) edit.putString("token", encrypt(secret))
         check(edit.commit()) { "无法保存设置" }
@@ -48,6 +74,7 @@ internal class GiteeConfig(context: Context) {
     fun clear() {
         // Keep the installation ID so reconnecting the same repo updates the same note paths.
         prefs.edit().remove("repository").remove("token").remove("lastStatus")
+            .remove("dailyStart").remove("dailyWrite").remove("dailyCovered")
             .putBoolean("automatic", false).apply()
     }
 
