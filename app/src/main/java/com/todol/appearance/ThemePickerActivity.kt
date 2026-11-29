@@ -57,7 +57,7 @@ class ThemePickerActivity : AppCompatActivity() {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setPadding(dp(16), 0, dp(16), 0)
         }
-        tools = label("添加      复制      粘贴", 16f).apply { gravity = Gravity.CENTER }
+        tools = label("添加      粘贴      复制", 16f).apply { gravity = Gravity.CENTER }
         tray = label("", 13f).apply { gravity = Gravity.CENTER }
         preview.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(107)))
         preview.addView(tools, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)))

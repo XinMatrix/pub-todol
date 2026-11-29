@@ -8,7 +8,6 @@ import android.graphics.PixelFormat
 import android.os.*
 import android.view.*
 import android.view.animation.AccelerateDecelerateInterpolator
-import android.view.animation.AlphaAnimation
 import android.view.animation.Animation
 import android.view.animation.ScaleAnimation
 import android.view.animation.TranslateAnimation
@@ -252,7 +251,7 @@ class InputWindows : Service(), View.OnTouchListener {
 
     private fun activeEditor(): EditText? = if (pinMode) null else floatingView.findFocus() as? EditText
 
-    private fun focusNote(position: Int, animateEntry: Boolean = false) {
+    private fun focusNote(position: Int) {
         val uid = itemList.getOrNull(position)?.uid ?: return
         val table = displayedTable
         pendingEditorFocus?.removeListener()
@@ -262,14 +261,6 @@ class InputWindows : Service(), View.OnTouchListener {
             if (displayedTable != table || itemList.getOrNull(position)?.uid != uid) return@doOnPreDraw
             val holder = recyclerView.findViewHolderForAdapterPosition(position) as? MyListAdapter.MyViewHolder
                 ?: return@doOnPreDraw
-            if (animateEntry && !ANI_AVAILABLE_CHECK) {
-                // The layout reserves the row before revealing it.
-                holder.itemView.startAnimation(AlphaAnimation(0f, 1f).apply {
-                    startOffset = 48
-                    duration = 180
-                    interpolator = AccelerateDecelerateInterpolator()
-                })
-            }
             showKeyBoard(this@InputWindows, holder.editText)
             scheduleEditActions()
         }
@@ -397,7 +388,7 @@ class InputWindows : Service(), View.OnTouchListener {
         scheduleEditActions()
         if (addCheck) {
             addCheck = false
-            focusNote(0, animateEntry = true)
+            focusNote(0)
             return
         }
 
