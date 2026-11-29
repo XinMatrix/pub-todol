@@ -41,6 +41,7 @@ internal class MyListAdapter(
     private val table: String,
     private val rows: List<User>,
     private val pinMode: Boolean,
+    private val pinSelections: Set<String>,
     private val animateRows: Boolean,
     private val showStatus: (String) -> Unit,
     private val onChange: (String, NoteAction?) -> Unit,
@@ -80,7 +81,7 @@ internal class MyListAdapter(
             editText.isEnabled = !pinMode
             editText.isFocusableInTouchMode = !pinMode && !completed
             editText.isFocusable = !pinMode && !completed
-            checkBox.isChecked = !pinMode && completed
+            checkBox.isChecked = if (pinMode) note.uid in pinSelections else completed
             checkBox.isEnabled = !pinMode || !completed
             checkBox.contentDescription = when {
                 pinMode -> "置顶待办"
@@ -125,6 +126,10 @@ internal class MyListAdapter(
 
             checkBox.setOnClickListener {
                 if (!active()) return@setOnClickListener
+                if (pinMode && note.uid in pinSelections) {
+                    checkBox.isChecked = true
+                    return@setOnClickListener
+                }
                 val action = when {
                     pinMode -> NoteAction.PIN
                     checkBox.isChecked -> NoteAction.COMPLETE

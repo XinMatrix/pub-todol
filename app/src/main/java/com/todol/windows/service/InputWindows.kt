@@ -104,8 +104,11 @@ class InputWindows : Service(), View.OnTouchListener {
     private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ ->
         scheduleEditActions()
     }
-    private val completionHandler = Handler(Looper.getMainLooper())
+    private val actionHandler = Handler(Looper.getMainLooper())
     private val pendingCompletions = mutableMapOf<Pair<String, String>, Runnable>()
+    private val pinSelections = mutableSetOf<String>()
+    private val postponedMoves = mutableSetOf<String>()
+    private val refreshAfterPin = Runnable { refreshList() }
 
     //数据库
     private lateinit var dbHelper: MyDatabaseHelper
@@ -331,6 +334,15 @@ class InputWindows : Service(), View.OnTouchListener {
     private fun refreshList(changedUid: String? = null) {
         val table = myTableName.substringAfterLast('I')
         val sameTable = displayedTable == table
+        if (sameTable && pinMode && pinSelections.isNotEmpty() && changedUid != null) {
+            postponedMoves.add(changedUid)
+            return
+        }
+        val movedUids = pinSelections + postponedMoves + listOfNotNull(changedUid)
+        actionHandler.removeCallbacks(refreshAfterPin)
+        pinSelections.clear()
+        postponedMoves.clear()
+
         val first = if (sameTable) listLayout.findFirstVisibleItemPosition() else RecyclerView.NO_POSITION
         val visible = if (first != RecyclerView.NO_POSITION) {
             (first..listLayout.findLastVisibleItemPosition()).mapNotNull { index ->
@@ -346,7 +358,7 @@ class InputWindows : Service(), View.OnTouchListener {
         topLL.isVisible = itemList.isNotEmpty()
         emptyLL.isVisible = itemList.isEmpty()
         recyclerView.adapter = MyListAdapter(
-            this, db, table, itemList, pinMode,
+            this, db, table, itemList, pinMode, pinSelections,
             animateRows = !sameTable && !addCheck,
             showStatus = { showTextView.text = it },
             onChange = { uid, action ->
@@ -354,7 +366,7 @@ class InputWindows : Service(), View.OnTouchListener {
                     showCompletion(table, uid)
                 } else {
                     if (action == NoteAction.REOPEN) {
-                        pendingCompletions.remove(table to uid)?.let(completionHandler::removeCallbacks)
+                        pendingCompletions.remove(table to uid)?.let(actionHandler::removeCallbacks)
                     }
                     showTextView.text = when (action) {
                         NoteAction.PIN -> "已置顶"
@@ -364,7 +376,14 @@ class InputWindows : Service(), View.OnTouchListener {
                     showTextView.animate().cancel()
                     showTextView.alpha = 0.55f
                     showTextView.animate().alpha(1f).setDuration(160).start()
-                    refreshList(uid)
+                    if (action == NoteAction.PIN) {
+                        // The order is already saved. Keep the selected check visible before reloading.
+                        pinSelections.add(uid)
+                        actionHandler.removeCallbacks(refreshAfterPin)
+                        actionHandler.postDelayed(refreshAfterPin, 500L)
+                    } else {
+                        refreshList(uid)
+                    }
                 }
             },
             onChild = { note ->
@@ -384,8 +403,7 @@ class InputWindows : Service(), View.OnTouchListener {
 
         // Row IDs and positions change after a move, but note UIDs do not.
         val positionByUid = itemList.withIndex().associate { (index, note) -> note.uid to index }
-        val anchor = visible.firstOrNull { it.uid != changedUid && it.uid in positionByUid }
-            ?: visible.firstOrNull { changedUid == null && it.uid in positionByUid }
+        val anchor = visible.firstOrNull { it.uid !in movedUids && it.uid in positionByUid }
         if (first == 0 && visible.firstOrNull()?.offset == 0) {
             listLayout.scrollToPositionWithOffset(0, 0)
         } else if (anchor != null) {
@@ -412,7 +430,7 @@ class InputWindows : Service(), View.OnTouchListener {
             }
         }
         pendingCompletions[key] = finish
-        completionHandler.postDelayed(finish, 1000L)
+        actionHandler.postDelayed(finish, 1000L)
     }
 
     private fun playCompletionSweep() {
@@ -582,8 +600,9 @@ class InputWindows : Service(), View.OnTouchListener {
     override fun onDestroy() {
         super.onDestroy()
         INPUT_WINDOWS_RUNNING_CHECK = false
+        actionHandler.removeCallbacks(refreshAfterPin)
         for ((key, finish) in pendingCompletions) {
-            completionHandler.removeCallbacks(finish)
+            actionHandler.removeCallbacks(finish)
             moveCompletedNoteToBottom(db, key.first, key.second)
         }
         pendingCompletions.clear()
