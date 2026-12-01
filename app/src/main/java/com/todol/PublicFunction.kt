@@ -38,8 +38,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.database.sqlite.transaction
-import com.todol.database.archiveDate
 import androidx.annotation.RequiresApi
 import androidx.cardview.widget.CardView
 import androidx.core.content.ContextCompat
@@ -296,37 +294,13 @@ fun getTableNames(dbHelper: MyDatabaseHelper): List<String> {
     return tableNames
 }
 
-//每天自动创建  今天启动给昨天归档  也不一定是昨天 基本思想是存
-//获取今天的时间 查找以前完成的项目 创建or not 新表格 插入数据
-fun filePerDay(context: Context, db: SQLiteDatabase) {
+internal fun markNotesForDailyReview(context: Context, db: SQLiteDatabase) {
     val now = LocalDate.now()
     val today = listOf(now.year, now.monthValue, now.dayOfMonth).joinToString("_")
     if (getGlobalData(context, "dayCheck", String) == today) return
-    db.transaction {
-        for (list in listOf("SHORT", "LONG")) {
-            val seen = mutableMapOf<String, MutableSet<String>>()
-            for (note in queryDatabase(this, list)) {
-                if (note.state != 1 || note.endTime.isEmpty()) continue
-                val date = note.endTime.split('_').take(3).joinToString("_", prefix = "_")
-                val completed = archiveDate(date) ?: continue
-                if (!completed.isBefore(now)) continue
-                val archived = seen.getOrPut(date) {
-                    createSheetIfNotExists(this, date)
-                    queryDatabase(this, date).mapTo(mutableSetOf()) { it.uid }
-                }
-                if (archived.add(note.uid)) {
-                    check(insertUser(
-                        this, date, note.uid, note.data, note.state, note.remindTime, note.child,
-                        note.startTime, note.endTime, note.place, note.filePath, note.dayCheck, note.starCheck
-                    ) != -1L)
-                }
-                check(delete(list, "id = ?", arrayOf(note.id.toString())) == 1)
-            }
-        }
-        if (HINT_CHECK) {
-            val hide = ContentValues().apply { put("dayCheck", 1) }
-            update("SHORT", hide, "state = ?", arrayOf("0"))
-        }
+    if (HINT_CHECK) {
+        val hide = ContentValues().apply { put("dayCheck", 1) }
+        db.update("SHORT", hide, "state = ?", arrayOf("0"))
     }
     putGlobalData(context, "dayCheck", today)
 }

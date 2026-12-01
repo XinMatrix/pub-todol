@@ -16,6 +16,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
@@ -41,14 +42,18 @@ import com.todol.User
 import com.todol.createFileInDownloadsOnText
 import com.todol.database.DatabaseBackup
 import com.todol.database.DatabaseRestore
+import com.todol.database.MidnightRollover
+import com.todol.database.archiveCompletedNotes
 import com.todol.database.archiveDate
 import com.todol.sync.GiteeSettingsActivity
 import com.todol.sync.DailyBackup
 import com.todol.sync.TodolSync
 import com.todol.database.MyDatabaseHelper
-import com.todol.filePerDay
+import com.todol.markNotesForDailyReview
 import com.todol.getGlobalData
 import com.todol.getTableNames
+import com.todol.knowledge.KnowledgeAppearance
+import com.todol.knowledge.KnowledgeChatActivity
 import com.todol.importDataFromFile
 import com.todol.insertUser
 import com.todol.mainPage.adapter.MyFirstAdapter
@@ -127,6 +132,10 @@ class Main : BaseActivity() {
     private lateinit var listLL: LinearLayout
 
     private lateinit var recyclerView: RecyclerView
+    private val rollover = MidnightRollover(this) { today ->
+        archiveCompletedNotes(db, today)
+        loadHistory()
+    }
 
     private lateinit var searchET: EditText
 
@@ -223,6 +232,16 @@ class Main : BaseActivity() {
         val label = findViewById<TextView>(R.id.mainStyleTV)
         label.text = "界面主题 · ${style.label}"
         label.setOnClickListener { themePicker.launch(Intent(this, ThemePickerActivity::class.java)) }
+        val appearance = KnowledgeAppearance(this)
+        findViewById<Button>(R.id.mainAskAi).apply {
+            background = appearance.press(appearance.primary, 26)
+            backgroundTintList = null
+            setTextColor(appearance.onPrimary)
+            letterSpacing = 0f
+            stateListAnimator = null
+            elevation = appearance.dp(5).toFloat()
+            setOnClickListener { startActivity(Intent(this@Main, KnowledgeChatActivity::class.java)) }
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -251,11 +270,10 @@ class Main : BaseActivity() {
 
         //数据每天归档
         DailyBackup.beforeChange(this, db)
-        filePerDay(this, db)
+        markNotesForDailyReview(this, db)
         TodolSync.schedule(this)
 
         recyclerView.layoutManager = LinearLayoutManager(this)
-        loadHistory()
         scrollView.post {
             scrollView.scrollTo(0, scrollY)
         }
@@ -744,6 +762,8 @@ class Main : BaseActivity() {
     //这里控制悬浮窗
     override fun onStart() {
         super.onStart()
+        rollover.start()
+        TodolSync.scheduleArchive(this)
 
 //        throw Exception("自定义测试崩溃信息")
 
@@ -984,6 +1004,11 @@ class Main : BaseActivity() {
                 myToastLong(context, message)
             }
         }.start()
+    }
+
+    override fun onStop() {
+        rollover.stop()
+        super.onStop()
     }
 
     override fun onDestroy() {

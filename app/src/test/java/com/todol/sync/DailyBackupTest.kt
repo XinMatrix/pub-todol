@@ -13,15 +13,15 @@ class DailyBackupTest {
     private val zone = ZoneId.of("Asia/Shanghai")
 
     @Test
-    fun uploadTargetsYesterdayOnlyAfterNoon() {
-        val morning = day.plusDays(1).atTime(11, 59).atZone(zone)
-        val noon = day.plusDays(1).atTime(12, 0).atZone(zone)
-        assertEquals(day.minusDays(1), DailyBackup.dueThrough(morning))
-        assertEquals(day, DailyBackup.dueThrough(noon))
-        assertEquals(noon, DailyBackup.runAt(morning, day, null, false))
-        assertEquals(noon, DailyBackup.runAt(noon, day, null, false))
-        assertEquals(noon.plusDays(1), DailyBackup.runAt(noon, day, day, true))
-        assertEquals(noon.plusDays(1), DailyBackup.runAt(noon, day, day, false))
+    fun uploadTargetsYesterdayAtMidnight() {
+        val evening = day.atTime(23, 59).atZone(zone)
+        val midnight = day.plusDays(1).atStartOfDay(zone)
+        assertEquals(day.minusDays(1), DailyBackup.dueThrough(evening))
+        assertEquals(day, DailyBackup.dueThrough(midnight))
+        assertEquals(midnight, DailyBackup.runAt(evening, day, null, false))
+        assertEquals(midnight, DailyBackup.runAt(midnight, day, null, false))
+        assertEquals(midnight.plusDays(1), DailyBackup.runAt(midnight, day, day, true))
+        assertEquals(midnight.plusDays(1), DailyBackup.runAt(midnight, day, day, false))
     }
 
     @Test

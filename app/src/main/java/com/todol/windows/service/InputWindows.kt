@@ -2,10 +2,17 @@ package com.todol.windows.service
 
 import android.annotation.SuppressLint
 import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.PixelFormat
 import android.os.*
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.TextUtils
+import android.text.style.RelativeSizeSpan
 import android.view.*
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.Animation
@@ -24,9 +31,12 @@ import com.todol.appearance.InterfaceStyle
 import com.todol.appearance.WindowArea
 import com.todol.appearance.accentColor
 import com.todol.database.MyDatabaseHelper
+import com.todol.database.MidnightRollover
+import com.todol.database.archiveCompletedNotes
 import com.todol.database.NoteAction
 import com.todol.database.moveCompletedNoteToBottom
 import com.todol.sync.DailyBackup
+import com.todol.sync.TodolSync
 import com.todol.mainPage.activity.ANI_AVAILABLE_CHECK
 import com.todol.mainPage.activity.BUTTON_HEIGHT_INDEX
 import com.todol.mainPage.activity.BUTTON_HEIGHT_LIST
@@ -99,6 +109,15 @@ class InputWindows : Service(), View.OnTouchListener {
 
     private lateinit var completionSweep: View
     private lateinit var showTextView: TextView
+    private lateinit var clipboard: ClipboardManager
+    private var toolbarEditor: EditText? = null
+    private var pendingCopyCheck: Runnable? = null
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
+        updatePasteLabel()
+    }
+    private val windowFocusListener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
+        if (focused) updatePasteLabel()
+    }
     private val editActionsUpdate = Runnable { updateEditActions() }
     private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ ->
         scheduleEditActions()
@@ -112,6 +131,10 @@ class InputWindows : Service(), View.OnTouchListener {
     //数据库
     private lateinit var dbHelper: MyDatabaseHelper
     private lateinit var db: SQLiteDatabase
+    private val rollover = MidnightRollover(this) { today ->
+        archiveCompletedNotes(db, today)
+        refreshAfterArchive()
+    }
 
     //监听长按事件
     private val longClickDuration = 1000 // 长按时间的阈值，单位为毫秒
@@ -176,7 +199,8 @@ class InputWindows : Service(), View.OnTouchListener {
     }
 
     private fun initListener() {
-        //这个东西好容易出问题
+        clipboard = getSystemService(ClipboardManager::class.java)
+        clipboard.addPrimaryClipChangedListener(clipboardListener)
         addTV.setOnClickListener {
             playActionFeedback(it)
             val table = myTableName.substringAfterLast('I')
@@ -187,6 +211,7 @@ class InputWindows : Service(), View.OnTouchListener {
                     pinMode = false
                     refreshList()
                 }
+                showTextView.text = "请先输入笔记再添加！"
                 focusNote(draft)
                 return@setOnClickListener
             }
@@ -208,32 +233,30 @@ class InputWindows : Service(), View.OnTouchListener {
         topTV.setOnClickListener {
             playActionFeedback(it)
             pinMode = !pinMode
-            showTextView.text = if (pinMode) "点选要置顶的待办" else SHOW_STRING
+            showTextView.text = SHOW_STRING
             refreshList()
         }
         copyTV.setOnClickListener {
             playActionFeedback(it)
-            val editor = activeEditor() ?: return@setOnClickListener
-            val text = editor.text.toString()
-            if (text.isEmpty()) {
-                showTextView.setText(R.string.todo_nothing_to_copy)
-            } else {
-                copyToClipboard(text, getString(R.string.todo_copy))
-                showTextView.setText(R.string.todo_copied)
-            }
+            copyNote()
         }
         pasteTV.setOnClickListener {
             playActionFeedback(it)
-            val editor = activeEditor() ?: return@setOnClickListener
-            val text = getClipBoardContent(this)
-            if (text.isEmpty()) {
-                showTextView.setText(R.string.todo_empty_clipboard)
+            val editor = editTarget() ?: return@setOnClickListener
+            val text = clipboardText()
+            setPasteLabel(text)
+            if (text.isNullOrEmpty()) {
+                Toast.makeText(this, R.string.todo_empty_clipboard, Toast.LENGTH_SHORT).show()
             } else {
                 editor.append(text)
                 showTextView.setText(R.string.todo_pasted)
             }
         }
+        pasteTV.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) updatePasteLabel()
+        }
         floatingView.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
+        floatingView.viewTreeObserver.addOnWindowFocusChangeListener(windowFocusListener)
         updateEditActions()
     }
 
@@ -249,7 +272,97 @@ class InputWindows : Service(), View.OnTouchListener {
         })
     }
 
-    private fun activeEditor(): EditText? = if (pinMode) null else floatingView.findFocus() as? EditText
+    private fun clipboardText(): String? = try {
+        clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+    } catch (_: RuntimeException) {
+        null
+    }
+
+    private fun copyNote() {
+        cancelCopyCheck()
+        val editor = editTarget()
+        val text = editor?.text?.toString()
+        if (editor == null || text.isNullOrEmpty()) {
+            Toast.makeText(this, R.string.todo_nothing_to_copy, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        try {
+            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.todo_copy), text))
+        } catch (_: RuntimeException) {
+            Toast.makeText(this, R.string.todo_copy_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (clipboardText() == text) {
+            finishCopy()
+            return
+        }
+
+        // The clipboard can be temporarily unreadable as the system changes window focus.
+        val verifyCopy = Runnable {
+            pendingCopyCheck = null
+            if (editTarget() === editor && editor.text.toString() == text) {
+                if (clipboardText() == text) {
+                    finishCopy()
+                } else {
+                    Toast.makeText(this, R.string.todo_copy_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        pendingCopyCheck = verifyCopy
+        actionHandler.postDelayed(verifyCopy, 120)
+    }
+
+    private fun finishCopy() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(this, R.string.todo_copied, Toast.LENGTH_SHORT).show()
+        }
+        closeInputWindow()
+    }
+
+    private fun cancelCopyCheck() {
+        pendingCopyCheck?.let(actionHandler::removeCallbacks)
+        pendingCopyCheck = null
+    }
+
+    private fun activeEditor(): EditText? =
+        (floatingView.findFocus() as? EditText)?.takeIf(::isListEditor)
+
+    private fun isListEditor(editor: EditText): Boolean {
+        if (pinMode || editor.id != R.id.ListItemET || !editor.isEnabled || !editor.isAttachedToWindow) {
+            return false
+        }
+        val holder = recyclerView.findContainingViewHolder(editor) ?: return false
+        return holder.adapterPosition != RecyclerView.NO_POSITION
+    }
+
+    private fun editTarget(): EditText? =
+        activeEditor() ?: toolbarEditor?.takeIf(::isListEditor)
+
+    private fun updatePasteLabel() {
+        if (pasteTV.isVisible && floatingView.hasWindowFocus()) setPasteLabel(clipboardText())
+    }
+
+    private fun setPasteLabel(text: String?) {
+        val label = getString(R.string.todo_paste)
+        val previewScale = 0.75f
+        val previewPaint = TextPaint(pasteTV.paint).apply { textSize *= previewScale }
+        val labelWidth = pasteTV.paint.measureText(label)
+        val parenthesesWidth = previewPaint.measureText(getString(R.string.todo_paste_preview, ""))
+        val availableWidth = pasteTV.width - pasteTV.paddingStart - pasteTV.paddingEnd - labelWidth - parenthesesWidth
+        val visibleText = text?.trim()?.replace('\r', ' ')?.replace('\n', ' ').orEmpty()
+        val preview = TextUtils.ellipsize(visibleText, previewPaint, availableWidth, TextUtils.TruncateAt.END)
+        pasteTV.text = if (preview.isEmpty() || preview.toString() == "…") {
+            label
+        } else {
+            SpannableStringBuilder(label).append(
+                getString(R.string.todo_paste_preview, preview),
+                RelativeSizeSpan(previewScale),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+    }
 
     private fun focusNote(position: Int) {
         val uid = itemList.getOrNull(position)?.uid ?: return
@@ -266,19 +379,30 @@ class InputWindows : Service(), View.OnTouchListener {
         }
     }
 
+    private fun closeInputWindow() {
+        dismissEditor()
+        startService(Intent(this, FloatingBallService::class.java))
+        stopSelf()
+    }
+
     private fun dismissEditor() {
+        cancelCopyCheck()
         addCheck = false
         pendingEditorFocus?.removeListener()
         pendingEditorFocus = null
-        if (floatingView.hasWindowFocus()) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                floatingView.windowInsetsController?.hide(WindowInsets.Type.ime())
-            } else {
-                getSystemService(InputMethodManager::class.java)
-                    .hideSoftInputFromWindow(floatingView.windowToken, 0)
-            }
+        val insetsController = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            floatingView.windowInsetsController
+        } else {
+            null
         }
-        activeEditor()?.clearFocus()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && insetsController != null && floatingView.hasWindowFocus()) {
+            insetsController.hide(WindowInsets.Type.ime())
+        } else {
+            getSystemService(InputMethodManager::class.java)
+                .hideSoftInputFromWindow(floatingView.windowToken, 0)
+        }
+        editTarget()?.clearFocus()
+        toolbarEditor = null
     }
 
     private fun scheduleEditActions() {
@@ -288,13 +412,14 @@ class InputWindows : Service(), View.OnTouchListener {
     }
 
     private fun updateEditActions() {
-        val editor = activeEditor()
-        val editing = editor?.id == R.id.ListItemET && editor.isEnabled
+        toolbarEditor = activeEditor()
+        val editing = toolbarEditor != null
         topTV.isVisible = !editing
         topTV.text = if (pinMode) "完成" else "置顶"
         topTV.contentDescription = if (pinMode) "完成置顶" else "置顶"
         copyTV.isVisible = editing
         pasteTV.isVisible = editing
+        updatePasteLabel()
     }
 
 
@@ -322,6 +447,28 @@ class InputWindows : Service(), View.OnTouchListener {
 
     private data class VisibleNote(val uid: String, val offset: Int)
 
+    private fun refreshAfterArchive() {
+        val path = myTableName.split('I')
+        var validPath = path.first()
+        val breadcrumb = StringBuilder()
+        var rows = queryDatabase(db, validPath)
+        for (child in path.drop(1)) {
+            val parent = rows.firstOrNull { it.uid == child && it.child == 1 } ?: break
+            validPath += "I$child"
+            breadcrumb.append(parent.data).append(" → ")
+            rows = queryDatabase(db, child)
+        }
+        if (validPath != myTableName) {
+            dismissEditor()
+            myTableName = validPath
+            SHOW_STRING = breadcrumb.toString()
+            showTextView.text = SHOW_STRING
+        } else if (rows.asReversed().map { it.uid } == itemList.map { it.uid }) {
+            return
+        }
+        if (displayedTable != null) refreshList()
+    }
+
     private fun refreshList(changedUid: String? = null) {
         val table = myTableName.substringAfterLast('I')
         val sameTable = displayedTable == table
@@ -348,6 +495,8 @@ class InputWindows : Service(), View.OnTouchListener {
         itemList = queryDatabase(db, table).asReversed()
         topLL.isVisible = itemList.isNotEmpty()
         emptyLL.isVisible = itemList.isEmpty()
+        cancelCopyCheck()
+        toolbarEditor = null
         recyclerView.adapter = MyListAdapter(
             this, db, table, itemList, pinMode, pinSelections,
             animateRows = !sameTable && !addCheck,
@@ -359,14 +508,9 @@ class InputWindows : Service(), View.OnTouchListener {
                     if (action == NoteAction.REOPEN) {
                         pendingCompletions.remove(table to uid)?.let(actionHandler::removeCallbacks)
                     }
-                    showTextView.text = when (action) {
-                        NoteAction.PIN -> "已置顶"
-                        NoteAction.REOPEN -> "已恢复"
-                        else -> showTextView.text
+                    if (action == NoteAction.PIN || action == NoteAction.REOPEN) {
+                        showTextView.text = SHOW_STRING
                     }
-                    showTextView.animate().cancel()
-                    showTextView.alpha = 0.55f
-                    showTextView.animate().alpha(1f).setDuration(160).start()
                     if (action == NoteAction.PIN) {
                         // The order is already saved. Keep the selected check visible before reloading.
                         pinSelections.add(uid)
@@ -405,8 +549,6 @@ class InputWindows : Service(), View.OnTouchListener {
     }
 
     private fun showCompletion(table: String, uid: String) {
-        showTextView.animate().cancel()
-        showTextView.alpha = 1f
         showTextView.text = SHOW_STRING
         myVibrate(this, 200)
         playCompletionSweep()
@@ -446,6 +588,9 @@ class InputWindows : Service(), View.OnTouchListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        rollover.start()
+        TodolSync.scheduleArchive(this)
+        TodolSync.schedule(this)
         setLLHeight(this, TOUCH_HEIGHT_LIST[TOUCH_HEIGHT_INDEX], touchLL)
         val functionHeight = BUTTON_HEIGHT_LIST[BUTTON_HEIGHT_INDEX]
         setLLHeight(this, functionHeight, addAndTopLL)
@@ -582,15 +727,18 @@ class InputWindows : Service(), View.OnTouchListener {
         addAniCheck = true
         setPlaceAniCheck = true
         if (!myTableName.last().isDigit()) SHOW_STRING = ""
-        showTextView.text = if (longClickCheck) "已切换" else SHOW_STRING
+        showTextView.text = if (longClickCheck) "已切换(长按)" else SHOW_STRING
         longClickCheck = false
         refreshList()
         return super.onStartCommand(intent, flags, startId)
     }
 
     override fun onDestroy() {
+        rollover.stop()
         super.onDestroy()
         INPUT_WINDOWS_RUNNING_CHECK = false
+        cancelCopyCheck()
+        clipboard.removePrimaryClipChangedListener(clipboardListener)
         actionHandler.removeCallbacks(refreshAfterPin)
         for ((key, finish) in pendingCompletions) {
             actionHandler.removeCallbacks(finish)
@@ -602,6 +750,7 @@ class InputWindows : Service(), View.OnTouchListener {
             pendingEditorFocus?.removeListener()
             floatingView.removeCallbacks(editActionsUpdate)
             floatingView.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
+            floatingView.viewTreeObserver.removeOnWindowFocusChangeListener(windowFocusListener)
             windowManager.removeView(floatingView)
         }
     }
@@ -637,18 +786,16 @@ class InputWindows : Service(), View.OnTouchListener {
                     xUp = event.rawX.toInt()
                     yUp = event.rawY.toInt()
                     if (abs(xDownNew - xUp) <= 10 && abs(yDownNew - yUp) <= 10 && duration < longClickDuration) {
-                        dismissEditor()
                         //点击返回上一层
                         if (myTableName[myTableName.length - 1].isDigit()) {
+                            dismissEditor()
                             //SHORT_2024_1_10_19_13_50_542
                             //如果父级为空则取前几个字母，否则遍历查找父级
                             myTableName = myTableName.split('I').lastTwo()
                             val intent = Intent(this, InputWindows::class.java)
                             startService(intent)
                         } else { //close
-                            val intent = Intent(this, FloatingBallService::class.java)
-                            startService(intent)
-                            stopSelf()
+                            closeInputWindow()
                         }
                     }
                     //50的误差 防止无法切换 长按返回顶层

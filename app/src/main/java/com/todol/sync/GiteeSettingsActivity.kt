@@ -67,7 +67,7 @@ class GiteeSettingsActivity : AppCompatActivity() {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         listOf(completion, counts, timetable, status).forEach(overview::addView)
-        column.addView(label("已完成按完成日期归档，未完成按备份日期保存。待办会即时写入本机。", 14))
+        column.addView(label("本机在零点按完成日期归档。已完成和未完成的备份分别按日期保存。", 14))
 
         column.addView(label("Gitee 私有仓库", 14, true))
         repository = input("https://gitee.com/owner/repo", InputType.TYPE_TEXT_VARIATION_URI).apply {
@@ -128,9 +128,9 @@ class GiteeSettingsActivity : AppCompatActivity() {
             val next = DailyBackup.runAt(now, first, config.coveredThrough, false)
             val nextLine = if (next == now) "已到计划时间，等待联网或系统执行"
                 else "下次计划 ${next.format(dateTime)}"
-            "每天本地时间中午 12 点，备份截至前一天\n$nextLine"
+            "每天本地时间零点，备份截至前一天\n$nextLine"
         } else {
-            "配置并验证仓库后，每天本地时间中午 12 点自动备份"
+            "配置并验证仓库后，每天本地时间零点自动备份"
         }
         if (save.isEnabled) status.text = config.lastStatus.ifBlank {
             if (configured && !config.verified) "令牌已保存，尚待验证仓库访问" else ""

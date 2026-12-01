@@ -9,6 +9,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.todol.database.MyDatabaseHelper
+import com.todol.database.archiveCompletedNotes
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
 import org.json.JSONObject
 import java.io.File
@@ -21,12 +22,13 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 internal object TodolSync {
-    private const val OLD_JOB_ID = 42007
-    internal const val JOB_ID = 42008
+    private val oldBackupJobs = listOf(42007, 42008)
+    internal const val JOB_ID = 42009
+    internal const val ARCHIVE_JOB_ID = 42010
 
     fun schedule(context: Context, afterRun: Boolean = false) {
         val jobs = context.getSystemService(JobScheduler::class.java)
-        if (jobs.getPendingJob(OLD_JOB_ID) != null) jobs.cancel(OLD_JOB_ID)
+        for (id in oldBackupJobs) if (jobs.getPendingJob(id) != null) jobs.cancel(id)
         val config = GiteeConfig(context)
         if (!config.automatic || !config.hasToken || config.repository.isEmpty()) return
         if (!afterRun && jobs.getPendingJob(JOB_ID) != null) return
@@ -42,9 +44,20 @@ internal object TodolSync {
         jobs.schedule(job)
     }
 
+    fun scheduleArchive(context: Context, afterRun: Boolean = false) {
+        val jobs = context.getSystemService(JobScheduler::class.java)
+        if (!afterRun && jobs.getPendingJob(ARCHIVE_JOB_ID) != null) return
+        val now = ZonedDateTime.now()
+        val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+        jobs.schedule(JobInfo.Builder(ARCHIVE_JOB_ID, ComponentName(context, TodolSyncJob::class.java))
+            .setMinimumLatency(Duration.between(now, midnight).toMillis())
+            .setPersisted(true)
+            .build())
+    }
+
     fun cancel(context: Context) {
         val jobs = context.getSystemService(JobScheduler::class.java)
-        jobs.cancel(OLD_JOB_ID)
+        oldBackupJobs.forEach(jobs::cancel)
         jobs.cancel(JOB_ID)
     }
 
@@ -114,7 +127,7 @@ internal object TodolSync {
         }
     }
 
-    private fun privateBranch(target: GiteeTarget): String {
+    internal fun privateBranch(target: GiteeTarget): String {
         val url = URL("https://gitee.com/api/v5/repos/" + target.repository)
         val connection = url.openConnection() as HttpURLConnection
         return try {
@@ -135,16 +148,34 @@ internal object TodolSync {
 }
 
 class TodolSyncJob : JobService() {
-    private var worker: Thread? = null
+    private val workers = mutableMapOf<Int, Thread>()
 
     override fun onStartJob(params: JobParameters): Boolean {
+        if (params.jobId == TodolSync.ARCHIVE_JOB_ID) {
+            workers[params.jobId] = Thread {
+                val result = runCatching {
+                    MyDatabaseHelper(applicationContext).use {
+                        archiveCompletedNotes(it.writableDatabase, LocalDate.now())
+                    }
+                }
+                if (!Thread.currentThread().isInterrupted) {
+                    jobFinished(params, result.isFailure)
+                    if (result.isSuccess) {
+                        Handler(Looper.getMainLooper()).postDelayed({
+                            TodolSync.scheduleArchive(applicationContext, afterRun = true)
+                        }, 1_000)
+                    }
+                }
+            }.also(Thread::start)
+            return true
+        }
         val config = GiteeConfig(this)
         if (!config.automatic || !config.hasToken) return false
         if (params.jobId != TodolSync.JOB_ID) {
             TodolSync.schedule(this)
             return false
         }
-        worker = Thread {
+        workers[params.jobId] = Thread {
             val result = runCatching { TodolSync.backupDaily(applicationContext) }
             if (!Thread.currentThread().isInterrupted) {
                 result.getOrNull()?.let(config::status)
@@ -159,8 +190,7 @@ class TodolSyncJob : JobService() {
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        worker?.interrupt()
-        worker = null
-        return GiteeConfig(this).automatic
+        workers.remove(params.jobId)?.interrupt()
+        return params.jobId == TodolSync.ARCHIVE_JOB_ID || GiteeConfig(this).automatic
     }
 }

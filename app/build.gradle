@@ -13,8 +13,8 @@ android {
         applicationId "com.todol.release"
         minSdk 28
         targetSdk 34
-        versionCode 17
-        versionName "4.0.11"
+        versionCode 21
+        versionName "4.0.15"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -47,6 +47,9 @@ dependencies {
         exclude group: 'com.jcraft', module: 'jsch'
     }
     implementation 'org.slf4j:slf4j-nop:1.7.36'
+    implementation 'org.commonmark:commonmark:0.30.0'
+    implementation 'org.commonmark:commonmark-ext-gfm-tables:0.30.0'
+    implementation 'org.commonmark:commonmark-ext-gfm-strikethrough:0.30.0'
 
     //noinspection GradleDependency
     implementation 'androidx.core:core-ktx:1.8.0'
@@ -63,4 +66,35 @@ dependencies {
     //Gson
     implementation 'com.google.code.gson:gson:2.10.1'
 
+}
+def privateModelSource = providers.gradleProperty('todolPrivateModelSource')
+if (privateModelSource.isPresent()) {
+    def sourceFile = rootProject.file(privateModelSource.get())
+    def assetDirectory = layout.buildDirectory.dir('generated/todol-private-model')
+    def assetFile = assetDirectory.map { it.file('todol-private-model.json') }
+    def stagePrivateModel = tasks.register('stageTodolPrivateModel') {
+        inputs.file(sourceFile)
+        outputs.file(assetFile)
+        doLast {
+            def keyPattern = ~/(?i)^\s*Spark-X2\.6\s*[:：]\s*(ak-[A-Za-z0-9_-]{20,})\s*$/
+            def keys = sourceFile.readLines('UTF-8').collect { line ->
+                def entry = keyPattern.matcher(line.replace('\uFEFF', ''))
+                entry.matches() ? entry.group(1) : null
+            }.findAll { it != null }
+            if (keys.size() != 1) {
+                throw new GradleException('个人版配置中需要一条有效的 Spark-X2.6 密钥记录')
+            }
+            def destination = assetFile.get().asFile
+            destination.parentFile.mkdirs()
+            destination.setText(groovy.json.JsonOutput.toJson([
+                address: 'https://maas-api.cn-huabei-1.xf-yun.com/v2',
+                model: 'spark-x2.6',
+                key: keys[0],
+            ]), 'UTF-8')
+        }
+    }
+    android.sourceSets.main.assets.srcDir(assetDirectory)
+    tasks.configureEach { task ->
+        if (task.name == 'preBuild') task.dependsOn(stagePrivateModel)
+    }
 }

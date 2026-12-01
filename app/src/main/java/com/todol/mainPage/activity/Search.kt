@@ -1,6 +1,7 @@
 package com.todol.mainPage.activity
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.os.Bundle
 import android.text.Editable
@@ -17,6 +18,7 @@ import com.todol.User
 import com.todol.database.MyDatabaseHelper
 import com.todol.dropKeyBoard
 import com.todol.getTableNames
+import com.todol.knowledge.KnowledgeActivity
 import com.todol.mainPage.adapter.MyFirstAdapter
 import com.todol.mainPage.adapter.MySecondAdapter
 import com.todol.queryDatabase
@@ -46,6 +48,9 @@ class Search : BaseActivity() {
         setContentView(R.layout.activity_search)
         initViews()
         initListeners()
+        findViewById<TextView>(R.id.searchKnowledgeTV).setOnClickListener {
+            startActivity(Intent(this, KnowledgeActivity::class.java))
+        }
 
         overridePendingTransition(0, 0)
 

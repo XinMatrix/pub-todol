@@ -58,6 +58,13 @@ class FloatingBallService : Service(), View.OnTouchListener {
     companion object {
         const val CHANNEL_ID = "MyForegroundServiceChannel"
         const val NOTIFICATION_ID = 1
+        private var ballView: View? = null
+        private var hideForChat = false
+
+        internal fun setHiddenDuringChat(hidden: Boolean) {
+            hideForChat = hidden
+            ballView?.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+        }
     }
 
     private lateinit var windowManager: WindowManager
@@ -102,6 +109,8 @@ class FloatingBallService : Service(), View.OnTouchListener {
 
         layoutParams.alpha = WINDOWS_ALPHA
 
+        ballView = floatingView
+        setHiddenDuringChat(hideForChat)
         windowManager.addView(floatingView, layoutParams)
         floatingView.setOnTouchListener(this)
 
@@ -136,7 +145,8 @@ class FloatingBallService : Service(), View.OnTouchListener {
         }
 
         SERVICE_RUNNING_CHECK = true
-        val myCount = queryDatabase(db, myTableName).count { it.state == 0 && it.data.isNotEmpty() }
+        val table = myTableName.substringAfterLast('I')
+        val myCount = queryDatabase(db, table).count { it.state == 0 && it.data.isNotEmpty() }
         val channel = NotificationChannel(
             CHANNEL_ID,
             "默认前台通知",
@@ -157,6 +167,7 @@ class FloatingBallService : Service(), View.OnTouchListener {
         super.onDestroy()
         db.close()
         SERVICE_RUNNING_CHECK = false
+        ballView = null
         if (::floatingView.isInitialized) windowManager.removeView(floatingView)
     }
 

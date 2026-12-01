@@ -9,6 +9,7 @@ import com.todol.database.DatabaseRestore
 import com.todol.database.MyDatabaseHelper
 import com.todol.database.NoteAction
 import com.todol.database.applyNoteAction
+import com.todol.database.archiveCompletedNotes
 import com.todol.database.moveCompletedNoteToBottom
 import com.todol.database.moveNoteBetweenLists
 import com.todol.database.noteTables
@@ -19,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class NoteDataRegressionTest {
@@ -66,6 +68,43 @@ class NoteDataRegressionTest {
             assertTrue(applyNoteAction(db, "SHORT", "current", NoteAction.COMPLETE, deferCompletionMove = true))
             assertTrue(moveCompletedNoteToBottom(db, "SHORT", "current"))
             assertEquals(listOf("older", "current"), ordered(db))
+        }
+    }
+
+    @Test
+    fun midnightArchivesOnlyPastCompletionsAndKeepsHistory() {
+        val day = LocalDate.of(2026, 12, 1)
+        temporaryDb { db ->
+            fun note(table: String, uid: String, end: String = "", child: Int = 0) {
+                assertTrue(insertUser(db, table, uid, uid, if (end.isEmpty()) 0 else 1, "", child,
+                    "2026_11_28_8_0", end, "", "/旧附件.png", "0", "1") != -1L)
+            }
+            val activeChildTable = "SON_2026_11_28_8_0_0_1"
+            val archivedChildTable = "SON_2026_11_28_8_0_0_2"
+            createSheetIfNotExists(db, activeChildTable)
+            createSheetIfNotExists(db, archivedChildTable)
+            note("SHORT", "completed", "2026_12_1_23_59")
+            note("SHORT", "tomorrow", "2026_12_2_0_0")
+            note("SHORT", activeChildTable, child = 1)
+            note("LONG", archivedChildTable, "2026_12_1_21_0", child = 1)
+            note("LONG", "older", "2026_11_30")
+            note(activeChildTable, "completedChild", "2026_12_1_20_0")
+            note(activeChildTable, "pendingChild")
+            note(archivedChildTable, "historyChild", "2026_12_1_21_0")
+
+            archiveCompletedNotes(db, day)
+            assertEquals(listOf("completed", "tomorrow", activeChildTable), queryDatabase(db, "SHORT").map { it.uid })
+            assertEquals(listOf("older"), queryDatabase(db, "_2026_11_30").map { it.uid })
+
+            repeat(2) { archiveCompletedNotes(db, day.plusDays(1)) }
+            assertEquals(listOf("tomorrow", activeChildTable), queryDatabase(db, "SHORT").map { it.uid })
+            assertTrue(queryDatabase(db, "LONG").isEmpty())
+            assertEquals(listOf("pendingChild"), queryDatabase(db, activeChildTable).map { it.uid })
+            assertEquals(listOf("historyChild"), queryDatabase(db, archivedChildTable).map { it.uid })
+            val history = queryDatabase(db, "_2026_12_1")
+            assertEquals(setOf("completed", "completedChild", archivedChildTable), history.map { it.uid }.toSet())
+            assertEquals(3, history.size)
+            assertEquals("/旧附件.png", history.first { it.uid == "completed" }.filePath)
         }
     }
 

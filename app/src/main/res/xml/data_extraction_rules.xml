@@ -2,8 +2,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="todol_gitee.xml" />
+        <exclude domain="sharedpref" path="todol_knowledge_model.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="todol_gitee.xml" />
+        <exclude domain="sharedpref" path="todol_knowledge_model.xml" />
     </device-transfer>
 </data-extraction-rules>

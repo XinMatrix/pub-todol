@@ -140,7 +140,7 @@ internal class MyListAdapter(
                     onChange(note.uid, action)
                 } else {
                     checkBox.isChecked = !pinMode && completed
-                    showStatus("请先输入笔记")
+                    showStatus("空数据不能完成!")
                 }
             }
 
@@ -180,7 +180,7 @@ internal class MyListAdapter(
                     if (taps != 3) return@postDelayed
                     DailyBackup.beforeChange(context, db)
                     if (moveNoteBetweenLists(db, table, note.uid)) {
-                        showStatus(if (table == "SHORT") "已移至长期待办" else "已移至短期待办")
+                        showStatus(if (table == "SHORT") "已移动到长期任务" else "已移动到短期任务")
                         onChange(note.uid, null)
                     }
                 }, 500)

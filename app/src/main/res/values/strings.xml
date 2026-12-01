@@ -12,7 +12,11 @@
     <string name="donate">\t\t\t\t如果TODOL真真切切地帮到了您，欢迎打赏让世界多一份温暖</string>
     <string name="myPhone">联系我\n\n15229220972\n\na15229220972@163.com</string>
     <string name="todo_copy">复制</string>
+    <string name="todo_knowledge">知识库</string>
+    <string name="todo_ask_ai">问 AI</string>
     <string name="todo_paste">粘贴</string>
+    <string name="todo_paste_preview">(%1$s)</string>
+    <string name="todo_copy_failed">复制未成功，请重试</string>
     <string name="todo_copied">已复制</string>
     <string name="todo_pasted">已粘贴</string>
     <string name="todo_nothing_to_copy">暂无内容可复制</string>

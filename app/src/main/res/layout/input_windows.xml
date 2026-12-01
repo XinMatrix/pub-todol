@@ -97,6 +97,10 @@
                 android:layout_weight="1"
                 android:background="@drawable/todo_toolbar_press"
                 android:gravity="center"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 android:text="@string/todo_paste"
                 android:textColor="@color/todo_ink"
                 android:textSize="16sp"
@@ -143,11 +147,9 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
                     android:accessibilityLiveRegion="polite"
-                    android:ellipsize="end"
                     android:focusable="false"
-                    android:maxLines="1"
                     android:textColor="@color/todo_muted"
-                    android:textSize="13sp" />
+                    android:textSize="16sp" />
             </FrameLayout>
         </LinearLayout>
     </LinearLayout>

@@ -57,6 +57,16 @@
                 tools:ignore="UselessLeaf" />
 
             <TextView
+                android:id="@+id/searchKnowledgeTV"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:minWidth="60dp"
+                android:background="?attr/mySecondColor"
+                android:gravity="center"
+                android:text="@string/todo_knowledge"
+                android:textColor="?attr/myTextColor" />
+
+            <TextView
                 android:id="@+id/searchRandomTV"
                 android:layout_width="50dp"
                 android:layout_height="match_parent"

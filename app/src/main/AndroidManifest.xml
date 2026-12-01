@@ -47,6 +47,11 @@
 
         <activity android:name=".appearance.ThemePickerActivity" android:exported="false" />
         <activity android:name=".sync.GiteeSettingsActivity" android:exported="false" />
+        <activity android:name=".knowledge.KnowledgeActivity" android:exported="false" />
+        <activity
+            android:name=".knowledge.KnowledgeChatActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <service
             android:name=".sync.TodolSyncJob"
             android:exported="true"

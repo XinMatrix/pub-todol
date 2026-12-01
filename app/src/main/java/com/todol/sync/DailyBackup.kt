@@ -9,18 +9,17 @@ import com.todol.database.noteTables
 import com.todol.queryDatabase
 import java.io.File
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZonedDateTime
 
 internal object DailyBackup {
     fun dueThrough(now: ZonedDateTime): LocalDate =
-        now.toLocalDate().minusDays(if (now.toLocalTime() < LocalTime.NOON) 2 else 1)
+        now.toLocalDate().minusDays(1)
 
     fun runAt(now: ZonedDateTime, started: LocalDate, covered: LocalDate?, defer: Boolean): ZonedDateTime {
         val due = dueThrough(now)
         val firstOutstanding = if (covered == null) started else maxOf(started, covered.plusDays(1))
         if (!defer && firstOutstanding <= due) return now
-        return maxOf(firstOutstanding, due.plusDays(1)).plusDays(1).atTime(LocalTime.NOON).atZone(now.zone)
+        return maxOf(firstOutstanding, due.plusDays(1)).plusDays(1).atStartOfDay(now.zone)
     }
 
     @Synchronized
@@ -78,7 +77,7 @@ internal object DailyBackup {
         } finally {
             SQLiteDatabase.deleteDatabase(temporary)
         }
-        // Keep both cutoffs that could still be due before or after the next noon.
+        // Keep both cutoffs that could still be due around the next midnight.
         storedSnapshots(context).sortedByDescending { it.first }.drop(2).forEach { (_, file) -> file.delete() }
     }
 }
