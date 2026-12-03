@@ -46,6 +46,8 @@ import com.todol.database.MidnightRollover
 import com.todol.database.archiveCompletedNotes
 import com.todol.database.archiveDate
 import com.todol.sync.GiteeSettingsActivity
+import com.todol.routine.RoutineSettingsActivity
+import com.todol.routine.RoutineTasks
 import com.todol.sync.DailyBackup
 import com.todol.sync.TodolSync
 import com.todol.database.MyDatabaseHelper
@@ -214,6 +216,10 @@ class Main : BaseActivity() {
     private lateinit var statisticTV: TextView
 
     private lateinit var contactMeTV: TextView
+
+    private val routineNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) RoutineTasks(this).sync()
+    }
 
     private val themePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == RESULT_OK) {
@@ -727,6 +733,9 @@ class Main : BaseActivity() {
         giteeBackupTV.setOnClickListener {
             startActivity(Intent(this, GiteeSettingsActivity::class.java))
         }
+        findViewById<TextView>(R.id.mainRoutineTasksTV).setOnClickListener {
+            startActivity(Intent(this, RoutineSettingsActivity::class.java))
+        }
 
         starTV.setOnClickListener {
             startAnim(this, it)
@@ -764,11 +773,22 @@ class Main : BaseActivity() {
         super.onStart()
         rollover.start()
         TodolSync.scheduleArchive(this)
+        RoutineTasks(this).sync()
+        requestRoutineNotifications()
 
 //        throw Exception("自定义测试崩溃信息")
 
         //如果用户本来就打开了怎么办?
         refreshPermissionView()
+    }
+
+    private fun requestRoutineNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("todol_routine_tasks", MODE_PRIVATE)
+        if (prefs.getBoolean("askedForNotifications", false) || RoutineTasks(this).tasks().none { it.canRemind }) return
+        prefs.edit().putBoolean("askedForNotifications", true).apply()
+        routineNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     /**

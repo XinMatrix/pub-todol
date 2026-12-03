@@ -44,9 +44,7 @@
                 android:layout_height="match_parent"
                 android:clipToPadding="true"
                 android:overScrollMode="never"
-                android:paddingStart="10dp"
                 android:paddingTop="10dp"
-                android:paddingEnd="10dp"
                 android:scrollbars="vertical" />
         </LinearLayout>
 

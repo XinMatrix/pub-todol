@@ -17,8 +17,10 @@
     <string name="todo_paste">粘贴</string>
     <string name="todo_paste_preview">(%1$s)</string>
     <string name="todo_copy_failed">复制未成功，请重试</string>
+    <string name="todo_copy_unconfirmed">无法确认复制，请重试</string>
     <string name="todo_copied">已复制</string>
     <string name="todo_pasted">已粘贴</string>
     <string name="todo_nothing_to_copy">暂无内容可复制</string>
+    <string name="todo_copy_select_note">请先点选要复制的待办</string>
     <string name="todo_empty_clipboard">剪贴板没有文字</string>
 </resources>

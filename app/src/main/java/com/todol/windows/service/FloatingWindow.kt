@@ -59,10 +59,10 @@ class FloatingBallService : Service(), View.OnTouchListener {
         const val CHANNEL_ID = "MyForegroundServiceChannel"
         const val NOTIFICATION_ID = 1
         private var ballView: View? = null
-        private var hideForChat = false
+        private var hiddenForFullScreenPage = false
 
-        internal fun setHiddenDuringChat(hidden: Boolean) {
-            hideForChat = hidden
+        internal fun setHiddenForFullScreenPage(hidden: Boolean) {
+            hiddenForFullScreenPage = hidden
             ballView?.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
         }
     }
@@ -110,7 +110,7 @@ class FloatingBallService : Service(), View.OnTouchListener {
         layoutParams.alpha = WINDOWS_ALPHA
 
         ballView = floatingView
-        setHiddenDuringChat(hideForChat)
+        setHiddenForFullScreenPage(hiddenForFullScreenPage)
         windowManager.addView(floatingView, layoutParams)
         floatingView.setOnTouchListener(this)
 

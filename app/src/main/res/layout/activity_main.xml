@@ -1037,6 +1037,17 @@
                         android:textColor="?attr/myTextColor"
                         android:textSize="18sp" />
 
+                    <TextView
+                        android:id="@+id/mainRoutineTasksTV"
+                        android:layout_width="match_parent"
+                        android:layout_height="50dp"
+                        android:layout_marginStart="15dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="start|center_vertical"
+                        android:text="常驻任务管理"
+                        android:textColor="?attr/myTextColor"
+                        android:textSize="18sp" />
+
                 </LinearLayout>
 
             </androidx.cardview.widget.CardView>

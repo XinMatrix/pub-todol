@@ -24,6 +24,7 @@ import androidx.cardview.widget.CardView
 import androidx.core.view.OneShotPreDrawListener
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
+import androidx.core.view.updatePaddingRelative
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.todol.*
@@ -50,6 +51,9 @@ import com.todol.mainPage.activity.WINDOWS_HEIGHT_LIST
 import com.todol.mainPage.activity.WINDOWS_WIDTH_INDEX
 import com.todol.mainPage.activity.WINDOWS_WIDTH_LIST
 import com.todol.windows.adapter.MyListAdapter
+import com.todol.routine.RoutineBoard
+import com.todol.routine.RoutineTasks
+import org.json.JSONArray
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.*
@@ -66,6 +70,7 @@ var setPlaceAniCheck = true //Only Use In InputWindows And MyListAdapter
 var itemList = listOf<User>() //Only Use In InputWindows And MyListAdapter And a little in FileChooser
 
 private var longClickCheck = false
+private const val ROUTINE_VIEWPORT_KEY = "routine-section"
 
 class InputWindows : Service(), View.OnTouchListener {
 
@@ -93,6 +98,9 @@ class InputWindows : Service(), View.OnTouchListener {
     private lateinit var recyclerView: RecyclerView
 
     private lateinit var listLayout: LinearLayoutManager
+    private lateinit var routineBoard: RoutineBoard
+    private var notesAdapter: MyListAdapter? = null
+    private var closing = false
     private var displayedTable: String? = null
     private var pinMode = false
     private var style = InterfaceStyle.CLASSIC
@@ -111,7 +119,8 @@ class InputWindows : Service(), View.OnTouchListener {
     private lateinit var showTextView: TextView
     private lateinit var clipboard: ClipboardManager
     private var toolbarEditor: EditText? = null
-    private var pendingCopyCheck: Runnable? = null
+    private var pendingCopy: Runnable? = null
+    private var pendingEditorRestore: EditorState? = null
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
         updatePasteLabel()
     }
@@ -127,6 +136,14 @@ class InputWindows : Service(), View.OnTouchListener {
     private val pinSelections = mutableSetOf<String>()
     private val postponedMoves = mutableSetOf<String>()
     private val refreshAfterPin = Runnable { refreshList() }
+    private val viewportPreferences by lazy { getSharedPreferences("todol_list_viewports", MODE_PRIVATE) }
+    private val saveViewport = Runnable { storeViewport() }
+    private val updateRoutines = object : Runnable {
+        override fun run() {
+            routineBoard.tick()
+            actionHandler.postDelayed(this, 1000L)
+        }
+    }
 
     //数据库
     private lateinit var dbHelper: MyDatabaseHelper
@@ -180,6 +197,16 @@ class InputWindows : Service(), View.OnTouchListener {
 
         //动态组件
         recyclerView = floatingView.findViewById(R.id.inputWindowsRV)
+        val topPadding = recyclerView.paddingTop
+        routineBoard = RoutineBoard(
+            this,
+            onVisibilityChanged = { visible ->
+                recyclerView.updatePaddingRelative(top = if (visible) 0 else topPadding)
+                notesAdapter?.setRoutinesVisible(visible)
+                updateListVisibility()
+            },
+            onCompleted = ::playCompletionFeedback,
+        )
         showTextView = floatingView.findViewById(R.id.showTextView)
         completionSweep = floatingView.findViewById(R.id.inputWindowsAniIV)
 
@@ -279,39 +306,54 @@ class InputWindows : Service(), View.OnTouchListener {
     }
 
     private fun copyNote() {
-        cancelCopyCheck()
-        val editor = editTarget()
-        val text = editor?.text?.toString()
-        if (editor == null || text.isNullOrEmpty()) {
-            Toast.makeText(this, R.string.todo_nothing_to_copy, Toast.LENGTH_SHORT).show()
+        if (closing) return
+        cancelPendingCopy()
+        val target = editTarget()?.let(::editorState) ?: pendingEditorRestore
+        if (target == null) {
+            reportCopyError(R.string.todo_copy_select_note)
             return
         }
 
+        // Capture the tapped editor now and allow queued keyboard input to reach that same note.
+        val readEditor = Runnable {
+            pendingCopy = null
+            val editor = editTarget()?.takeIf { editorUid(it) == target.uid }
+            val text = editor?.text?.toString() ?: target.text
+            if (text.isEmpty()) reportCopyError(R.string.todo_nothing_to_copy) else writeCopy(text)
+        }
+        pendingCopy = readEditor
+        actionHandler.postDelayed(readEditor, 64L)
+    }
+
+    private fun writeCopy(text: String) {
         try {
             clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.todo_copy), text))
         } catch (_: RuntimeException) {
-            Toast.makeText(this, R.string.todo_copy_failed, Toast.LENGTH_SHORT).show()
+            reportCopyError(R.string.todo_copy_failed)
             return
         }
 
-        if (clipboardText() == text) {
-            finishCopy()
-            return
-        }
-
-        // The clipboard can be temporarily unreadable as the system changes window focus.
-        val verifyCopy = Runnable {
-            pendingCopyCheck = null
-            if (editTarget() === editor && editor.text.toString() == text) {
-                if (clipboardText() == text) {
-                    finishCopy()
-                } else {
-                    Toast.makeText(this, R.string.todo_copy_failed, Toast.LENGTH_SHORT).show()
+        // Clipboard reads can lag behind writes while the window changes focus.
+        val deadline = SystemClock.uptimeMillis() + 1500L
+        val verifyCopy = object : Runnable {
+            override fun run() {
+                when {
+                    clipboardText() == text -> finishCopy()
+                    SystemClock.uptimeMillis() >= deadline -> {
+                        pendingCopy = null
+                        reportCopyError(R.string.todo_copy_unconfirmed)
+                    }
+                    else -> actionHandler.postDelayed(this, 100L)
                 }
             }
         }
-        pendingCopyCheck = verifyCopy
-        actionHandler.postDelayed(verifyCopy, 120)
+        pendingCopy = verifyCopy
+        verifyCopy.run()
+    }
+
+    private fun reportCopyError(message: Int) {
+        showTextView.setText(message)
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
     private fun finishCopy() {
@@ -321,24 +363,30 @@ class InputWindows : Service(), View.OnTouchListener {
         closeInputWindow()
     }
 
-    private fun cancelCopyCheck() {
-        pendingCopyCheck?.let(actionHandler::removeCallbacks)
-        pendingCopyCheck = null
+    private fun cancelPendingCopy() {
+        pendingCopy?.let(actionHandler::removeCallbacks)
+        pendingCopy = null
     }
 
     private fun activeEditor(): EditText? =
-        (floatingView.findFocus() as? EditText)?.takeIf(::isListEditor)
+        (floatingView.findFocus() as? EditText)?.takeIf { editorUid(it) != null }
 
-    private fun isListEditor(editor: EditText): Boolean {
+    private fun editorUid(editor: EditText): String? {
         if (pinMode || editor.id != R.id.ListItemET || !editor.isEnabled || !editor.isAttachedToWindow) {
-            return false
+            return null
         }
-        val holder = recyclerView.findContainingViewHolder(editor) ?: return false
-        return holder.adapterPosition != RecyclerView.NO_POSITION
+        val holder = recyclerView.findContainingViewHolder(editor) as? MyListAdapter.MyViewHolder ?: return null
+        return itemList.getOrNull(holder.adapterPosition - (notesAdapter?.headerCount ?: 0))?.uid
     }
 
     private fun editTarget(): EditText? =
-        activeEditor() ?: toolbarEditor?.takeIf(::isListEditor)
+        activeEditor() ?: toolbarEditor?.takeIf { editorUid(it) != null }
+
+    private data class EditorState(val uid: String, val text: String, val start: Int, val end: Int)
+
+    private fun editorState(editor: EditText): EditorState? = editorUid(editor)?.let { uid ->
+        EditorState(uid, editor.text.toString(), editor.selectionStart, editor.selectionEnd)
+    }
 
     private fun updatePasteLabel() {
         if (pasteTV.isVisible && floatingView.hasWindowFocus()) setPasteLabel(clipboardText())
@@ -368,28 +416,42 @@ class InputWindows : Service(), View.OnTouchListener {
         val uid = itemList.getOrNull(position)?.uid ?: return
         val table = displayedTable
         pendingEditorFocus?.removeListener()
-        listLayout.scrollToPositionWithOffset(position, 0)
-        pendingEditorFocus = recyclerView.doOnPreDraw {
-            pendingEditorFocus = null
-            if (displayedTable != table || itemList.getOrNull(position)?.uid != uid) return@doOnPreDraw
-            val holder = recyclerView.findViewHolderForAdapterPosition(position) as? MyListAdapter.MyViewHolder
-                ?: return@doOnPreDraw
-            showKeyBoard(this@InputWindows, holder.editText)
-            scheduleEditActions()
+        val headerCount = notesAdapter?.headerCount ?: 0
+        val adapterPosition = headerCount + position
+        val tryFromTop = position == 0 && headerCount > 0
+        fun focusAfterLayout(scrollIfNeeded: Boolean) {
+            pendingEditorFocus = recyclerView.doOnPreDraw {
+                pendingEditorFocus = null
+                if (displayedTable != table || itemList.getOrNull(position)?.uid != uid) return@doOnPreDraw
+                val holder = recyclerView.findViewHolderForAdapterPosition(adapterPosition) as? MyListAdapter.MyViewHolder
+                if (holder != null) {
+                    showKeyBoard(this@InputWindows, holder.editText)
+                    scheduleEditActions()
+                } else if (scrollIfNeeded) {
+                    listLayout.scrollToPositionWithOffset(adapterPosition, 0)
+                    focusAfterLayout(false)
+                }
+            }
         }
+        listLayout.scrollToPositionWithOffset(if (tryFromTop) 0 else adapterPosition, 0)
+        focusAfterLayout(tryFromTop)
     }
 
     private fun closeInputWindow() {
+        storeViewport()
+        closing = true
+        actionHandler.removeCallbacks(saveViewport)
         dismissEditor()
         startService(Intent(this, FloatingBallService::class.java))
         stopSelf()
     }
 
     private fun dismissEditor() {
-        cancelCopyCheck()
+        cancelPendingCopy()
         addCheck = false
         pendingEditorFocus?.removeListener()
         pendingEditorFocus = null
+        pendingEditorRestore = null
         val insetsController = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             floatingView.windowInsetsController
         } else {
@@ -413,7 +475,7 @@ class InputWindows : Service(), View.OnTouchListener {
 
     private fun updateEditActions() {
         toolbarEditor = activeEditor()
-        val editing = toolbarEditor != null
+        val editing = toolbarEditor != null || pendingEditorRestore != null
         topTV.isVisible = !editing
         topTV.text = if (pinMode) "完成" else "置顶"
         topTV.contentDescription = if (pinMode) "完成置顶" else "置顶"
@@ -426,9 +488,16 @@ class InputWindows : Service(), View.OnTouchListener {
     private fun initList() {
         listLayout = LinearLayoutManager(this)
         recyclerView.layoutManager = listLayout
+        recyclerView.itemAnimator = null
         recyclerView.setPreserveFocusAfterLayout(false)
         recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             private var dragged = false
+
+            override fun onScrolled(view: RecyclerView, dx: Int, dy: Int) {
+                if (dy == 0) return
+                actionHandler.removeCallbacks(saveViewport)
+                actionHandler.postDelayed(saveViewport, 220L)
+            }
 
             override fun onScrollStateChanged(view: RecyclerView, newState: Int) {
                 if (newState == RecyclerView.SCROLL_STATE_DRAGGING) dragged = true
@@ -446,6 +515,37 @@ class InputWindows : Service(), View.OnTouchListener {
     }
 
     private data class VisibleNote(val uid: String, val offset: Int)
+    private data class Viewport(val first: Int, val rows: List<VisibleNote>)
+
+    private fun visibleViewport(): Viewport? {
+        if (recyclerView.hasPendingAdapterUpdates()) return null
+        val first = listLayout.findFirstVisibleItemPosition()
+        if (first == RecyclerView.NO_POSITION) return null
+        val headerCount = notesAdapter?.headerCount ?: 0
+        val rows = (first..listLayout.findLastVisibleItemPosition()).mapNotNull { index ->
+            val uid = if (index < headerCount) ROUTINE_VIEWPORT_KEY else
+                itemList.getOrNull(index - headerCount)?.uid ?: return@mapNotNull null
+            val row = listLayout.findViewByPosition(index) ?: return@mapNotNull null
+            VisibleNote(uid, listLayout.getDecoratedTop(row) - recyclerView.paddingTop)
+        }
+        return Viewport(first, rows).takeIf { rows.isNotEmpty() }
+    }
+
+    private fun storeViewport() {
+        val table = displayedTable ?: return
+        val viewport = visibleViewport() ?: return
+        val saved = JSONArray().put(viewport.first)
+        viewport.rows.take(4).forEach { saved.put(JSONArray().put(it.uid).put(it.offset)) }
+        viewportPreferences.edit().putString(table, saved.toString()).apply()
+    }
+
+    private fun restoreViewport(table: String): Viewport? = runCatching {
+        val saved = JSONArray(viewportPreferences.getString(table, "[]"))
+        Viewport(saved.getInt(0), (1 until saved.length()).map { index ->
+            val row = saved.getJSONArray(index)
+            VisibleNote(row.getString(0), row.getInt(1))
+        })
+    }.getOrNull()
 
     private fun refreshAfterArchive() {
         val path = myTableName.split('I')
@@ -469,6 +569,11 @@ class InputWindows : Service(), View.OnTouchListener {
         if (displayedTable != null) refreshList()
     }
 
+    private fun updateListVisibility() {
+        topLL.isVisible = itemList.isNotEmpty() || routineBoard.hasRows
+        emptyLL.isVisible = !topLL.isVisible
+    }
+
     private fun refreshList(changedUid: String? = null) {
         val table = myTableName.substringAfterLast('I')
         val sameTable = displayedTable == table
@@ -481,25 +586,26 @@ class InputWindows : Service(), View.OnTouchListener {
         pinSelections.clear()
         postponedMoves.clear()
 
-        val first = if (sameTable) listLayout.findFirstVisibleItemPosition() else RecyclerView.NO_POSITION
-        val visible = if (first != RecyclerView.NO_POSITION) {
-            (first..listLayout.findLastVisibleItemPosition()).mapNotNull { index ->
-                val row = itemList.getOrNull(index) ?: return@mapNotNull null
-                val view = listLayout.findViewByPosition(index) ?: return@mapNotNull null
-                VisibleNote(row.uid, listLayout.getDecoratedTop(view) - recyclerView.paddingTop)
-            }
-        } else emptyList()
+        val viewport = if (sameTable) visibleViewport() ?: restoreViewport(table) else {
+            storeViewport()
+            restoreViewport(table)
+        }
+        val editorToRestore = if (sameTable && !pinMode && !addCheck) {
+            activeEditor()?.let(::editorState) ?: pendingEditorRestore
+        } else null
+        pendingEditorRestore = null
+        val visible = viewport?.rows.orEmpty()
+        val first = viewport?.first ?: 0
         if (!sameTable) pinMode = false
         displayedTable = table
-
         itemList = queryDatabase(db, table).asReversed()
-        topLL.isVisible = itemList.isNotEmpty()
-        emptyLL.isVisible = itemList.isEmpty()
-        cancelCopyCheck()
+        routineBoard.bind(table == "SHORT" || table == "LONG", getColor(accentColor(THEME_INDEX)))
+        routineBoard.tick()
+        updateListVisibility()
         toolbarEditor = null
-        recyclerView.adapter = MyListAdapter(
-            this, db, table, itemList, pinMode, pinSelections,
-            animateRows = !sameTable && !addCheck,
+        val adapter = MyListAdapter(
+            this, db, table, itemList, routineBoard, pinMode, pinSelections,
+            animateRows = !sameTable && !addCheck && first == 0,
             showStatus = { showTextView.text = it },
             onChange = { uid, action ->
                 if (action == NoteAction.COMPLETE) {
@@ -528,6 +634,8 @@ class InputWindows : Service(), View.OnTouchListener {
                 refreshList()
             },
         )
+        recyclerView.adapter = adapter
+        notesAdapter = adapter
 
         scheduleEditActions()
         if (addCheck) {
@@ -537,21 +645,44 @@ class InputWindows : Service(), View.OnTouchListener {
         }
 
         // Row IDs and positions change after a move, but note UIDs do not.
-        val positionByUid = itemList.withIndex().associate { (index, note) -> note.uid to index }
-        val anchor = visible.firstOrNull { it.uid !in movedUids && it.uid in positionByUid }
-        if (first == 0 && visible.firstOrNull()?.offset == 0) {
+        val headerCount = adapter.headerCount
+        val positionByUid = buildMap {
+            if (headerCount > 0) put(ROUTINE_VIEWPORT_KEY, 0)
+            itemList.forEachIndexed { index, note -> put(note.uid, headerCount + index) }
+        }
+        val restoredPosition = editorToRestore?.takeIf { state ->
+            itemList.any { it.uid == state.uid && it.state == 0 }
+        }?.let { positionByUid[it.uid] }
+        val editAnchor = visible.firstOrNull { it.uid == editorToRestore?.uid && restoredPosition != null }
+        val anchor = editAnchor ?: visible.firstOrNull { it.uid !in movedUids && it.uid in positionByUid }
+        if (editAnchor == null && (viewport == null || (first == 0 && visible.firstOrNull()?.offset == 0))) {
             listLayout.scrollToPositionWithOffset(0, 0)
         } else if (anchor != null) {
             listLayout.scrollToPositionWithOffset(positionByUid.getValue(anchor.uid), anchor.offset)
-        } else if (itemList.isNotEmpty()) {
-            listLayout.scrollToPositionWithOffset(first.coerceIn(0, itemList.lastIndex), 0)
+        } else if (adapter.itemCount > 0) {
+            listLayout.scrollToPositionWithOffset(first.coerceIn(0, adapter.itemCount - 1), 0)
+        }
+        if (editorToRestore != null && restoredPosition != null) {
+            pendingEditorRestore = editorToRestore
+            pendingEditorFocus?.removeListener()
+            pendingEditorFocus = recyclerView.doOnPreDraw {
+                pendingEditorFocus = null
+                pendingEditorRestore = null
+                if (!closing && notesAdapter === adapter && activeEditor() == null) {
+                    val holder = recyclerView.findViewHolderForAdapterPosition(restoredPosition) as? MyListAdapter.MyViewHolder
+                    val editor = holder?.editText
+                    if (editor != null && editor.requestFocus()) {
+                        editor.setSelection(editorToRestore.start.coerceIn(0, editor.length()),
+                            editorToRestore.end.coerceIn(0, editor.length()))
+                    }
+                }
+                scheduleEditActions()
+            }
         }
     }
 
     private fun showCompletion(table: String, uid: String) {
-        showTextView.text = SHOW_STRING
-        myVibrate(this, 200)
-        playCompletionSweep()
+        playCompletionFeedback()
         refreshList()
 
         // Match 3.0: keep the struck-out row in place for one second.
@@ -566,7 +697,9 @@ class InputWindows : Service(), View.OnTouchListener {
         actionHandler.postDelayed(finish, 1000L)
     }
 
-    private fun playCompletionSweep() {
+    private fun playCompletionFeedback() {
+        showTextView.text = SHOW_STRING
+        myVibrate(this, 200)
         if (ANI_AVAILABLE_CHECK) return
         completionSweep.clearAnimation()
         completionSweep.isVisible = true
@@ -729,15 +862,21 @@ class InputWindows : Service(), View.OnTouchListener {
         if (!myTableName.last().isDigit()) SHOW_STRING = ""
         showTextView.text = if (longClickCheck) "已切换(长按)" else SHOW_STRING
         longClickCheck = false
+        RoutineTasks(this).sync()
+        actionHandler.removeCallbacks(updateRoutines)
+        actionHandler.postDelayed(updateRoutines, 1000L)
         refreshList()
         return super.onStartCommand(intent, flags, startId)
     }
 
     override fun onDestroy() {
+        actionHandler.removeCallbacks(saveViewport)
+        actionHandler.removeCallbacks(updateRoutines)
+        if (!closing && ::listLayout.isInitialized) storeViewport()
         rollover.stop()
         super.onDestroy()
         INPUT_WINDOWS_RUNNING_CHECK = false
-        cancelCopyCheck()
+        cancelPendingCopy()
         clipboard.removePrimaryClipChangedListener(clipboardListener)
         actionHandler.removeCallbacks(refreshAfterPin)
         for ((key, finish) in pendingCompletions) {

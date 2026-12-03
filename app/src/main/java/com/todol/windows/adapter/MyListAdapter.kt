@@ -29,6 +29,7 @@ import com.todol.mainPage.activity.INPUT_SIZE_INDEX
 import com.todol.mainPage.activity.INPUT_SIZE_LIST
 import com.todol.mainPage.activity.THEME_INDEX
 import com.todol.queryDatabase
+import com.todol.routine.RoutineBoard
 import com.todol.startAnim
 import com.todol.sync.DailyBackup
 import com.todol.updateChild
@@ -40,22 +41,39 @@ internal class MyListAdapter(
     private val db: SQLiteDatabase,
     private val table: String,
     private val rows: List<User>,
+    private val routines: RoutineBoard,
     private val pinMode: Boolean,
     private val pinSelections: Set<String>,
     private val animateRows: Boolean,
     private val showStatus: (String) -> Unit,
     private val onChange: (String, NoteAction?) -> Unit,
     private val onChild: (User) -> Unit,
-) : RecyclerView.Adapter<MyListAdapter.MyViewHolder>() {
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    private var showRoutines = routines.hasRows
+    val headerCount: Int get() = if (showRoutines) 1 else 0
 
-    override fun getItemCount() = rows.size
+    fun setRoutinesVisible(visible: Boolean) {
+        if (showRoutines == visible) return
+        showRoutines = visible
+        if (visible) notifyItemInserted(0) else notifyItemRemoved(0)
+    }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MyViewHolder =
-        MyViewHolder(LayoutInflater.from(parent.context).inflate(R.layout.list_item, parent, false))
+    override fun getItemCount() = headerCount + rows.size
 
-    override fun onBindViewHolder(holder: MyViewHolder, position: Int) {
-        holder.bind(rows[position])
-        if (animateRows) startAnim(context, holder.itemView, 1)
+    override fun getItemViewType(position: Int) = if (position < headerCount) R.id.inputWindowsRV else R.layout.list_item
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
+        if (viewType == R.id.inputWindowsRV) routines.createHeader(parent) else
+            MyViewHolder(LayoutInflater.from(parent.context).inflate(R.layout.list_item, parent, false))
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        when (holder) {
+            is RoutineBoard.HeaderHolder -> routines.bindHeader(holder)
+            is MyViewHolder -> {
+                holder.bind(rows[position - headerCount])
+                if (animateRows) startAnim(context, holder.itemView, 1)
+            }
+        }
     }
 
     inner class MyViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
@@ -90,8 +108,7 @@ internal class MyListAdapter(
             }
 
             editText.setText(if (hidden) "点击查看" else note.data)
-            fun active() = adapterPosition != RecyclerView.NO_POSITION &&
-                rows.getOrNull(adapterPosition)?.uid == note.uid
+            fun active() = rows.getOrNull(adapterPosition - headerCount)?.uid == note.uid
             fun trackText() {
                 watcher = editText.doAfterTextChanged { text ->
                     if (active()) {
