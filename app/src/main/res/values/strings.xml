@@ -16,8 +16,9 @@
     <string name="todo_ask_ai">问 AI</string>
     <string name="todo_paste">粘贴</string>
     <string name="todo_paste_preview">(%1$s)</string>
-    <string name="todo_copy_failed">复制未成功，请重试</string>
-    <string name="todo_copy_unconfirmed">无法确认复制，请重试</string>
+    <string name="todo_copy_retrying">正在重试复制…</string>
+    <string name="todo_copy_write_restricted">复制受限（%1$s）\n%2$s</string>
+    <string name="todo_copy_write_exception">复制异常（W3）\n%1$s</string>
     <string name="todo_copied">已复制</string>
     <string name="todo_pasted">已粘贴</string>
     <string name="todo_nothing_to_copy">暂无内容可复制</string>

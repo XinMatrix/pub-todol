@@ -46,6 +46,7 @@ internal class MyListAdapter(
     private val pinSelections: Set<String>,
     private val animateRows: Boolean,
     private val showStatus: (String) -> Unit,
+    private val onNoteSelected: (User) -> Unit,
     private val onChange: (String, NoteAction?) -> Unit,
     private val onChild: (User) -> Unit,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -188,7 +189,9 @@ internal class MyListAdapter(
                 false
             }
             editText.setOnClickListener {
-                if (pinMode || completed || !active()) return@setOnClickListener
+                if (pinMode || !active()) return@setOnClickListener
+                if (!hidden || watcher != null) onNoteSelected(note)
+                if (completed) return@setOnClickListener
                 if (++clicks != 1) return@setOnClickListener
                 editText.postDelayed({
                     val taps = clicks

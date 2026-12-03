@@ -1,6 +1,7 @@
 package com.todol.windows.service
 
 import android.annotation.SuppressLint
+import android.app.AppOpsManager
 import android.app.Service
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -13,6 +14,7 @@ import android.text.Spanned
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.RelativeSizeSpan
+import android.util.Log
 import android.view.*
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.Animation
@@ -119,6 +121,7 @@ class InputWindows : Service(), View.OnTouchListener {
     private lateinit var showTextView: TextView
     private lateinit var clipboard: ClipboardManager
     private var toolbarEditor: EditText? = null
+    private var copyUid: String? = null
     private var pendingCopy: Runnable? = null
     private var pendingEditorRestore: EditorState? = null
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -128,7 +131,8 @@ class InputWindows : Service(), View.OnTouchListener {
         if (focused) updatePasteLabel()
     }
     private val editActionsUpdate = Runnable { updateEditActions() }
-    private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, _ ->
+    private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, focused ->
+        (focused as? EditText)?.let(::editorUid)?.let { copyUid = it }
         scheduleEditActions()
     }
     private val actionHandler = Handler(Looper.getMainLooper())
@@ -308,47 +312,94 @@ class InputWindows : Service(), View.OnTouchListener {
     private fun copyNote() {
         if (closing) return
         cancelPendingCopy()
-        val target = editTarget()?.let(::editorState) ?: pendingEditorRestore
-        if (target == null) {
+        val table = displayedTable
+        val uid = copyUid ?: editTarget()?.let(::editorUid) ?: pendingEditorRestore?.uid
+        if (pinMode || table == null || uid == null) {
             reportCopyError(R.string.todo_copy_select_note)
             return
         }
 
-        // Capture the tapped editor now and allow queued keyboard input to reach that same note.
+        val initialText = editTarget()?.takeIf { editorUid(it) == uid }?.text?.toString()
+        // Keep the tapped note through list reordering and collect input already on its way.
         val readEditor = Runnable {
             pendingCopy = null
-            val editor = editTarget()?.takeIf { editorUid(it) == target.uid }
-            val text = editor?.text?.toString() ?: target.text
-            if (text.isEmpty()) reportCopyError(R.string.todo_nothing_to_copy) else writeCopy(text)
+            if (displayedTable != table || pinMode) return@Runnable
+            val editor = editTarget()?.takeIf { editorUid(it) == uid }
+            val text = editor?.text?.toString() ?: savedCopyText(table, uid) ?: initialText
+            if (text.isNullOrEmpty()) reportCopyError(R.string.todo_nothing_to_copy) else writeCopy(text, table, uid)
         }
         pendingCopy = readEditor
         actionHandler.postDelayed(readEditor, 64L)
     }
 
-    private fun writeCopy(text: String) {
-        try {
-            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.todo_copy), text))
-        } catch (_: RuntimeException) {
-            reportCopyError(R.string.todo_copy_failed)
-            return
-        }
+    private fun savedCopyText(table: String, uid: String): String? = db.query(
+        table, arrayOf("data", "dayCheck"), "uid = ?", arrayOf(uid), null, null, null, "1"
+    ).use { cursor ->
+        if (cursor.moveToFirst() && (table != "SHORT" || cursor.getString(1) != "1")) cursor.getString(0) else null
+    }
 
-        // Clipboard reads can lag behind writes while the window changes focus.
-        val deadline = SystemClock.uptimeMillis() + 1500L
-        val verifyCopy = object : Runnable {
+    @Suppress("DEPRECATION")
+    private fun clipboardWriteMode(): Int? = try {
+        getSystemService(AppOpsManager::class.java)
+            ?.checkOpNoThrow("android:write_clipboard", Process.myUid(), packageName)
+    } catch (_: RuntimeException) {
+        null
+    }
+
+    private fun writeCopy(text: String, table: String, uid: String) {
+        val clip = ClipData.newPlainText(getString(R.string.todo_copy), text)
+        val retryWrite = object : Runnable {
+            private var attempts = 0
+
             override fun run() {
-                when {
-                    clipboardText() == text -> finishCopy()
-                    SystemClock.uptimeMillis() >= deadline -> {
-                        pendingCopy = null
-                        reportCopyError(R.string.todo_copy_unconfirmed)
-                    }
-                    else -> actionHandler.postDelayed(this, 100L)
+                pendingCopy = null
+                if (closing || pinMode || displayedTable != table || (copyUid != null && copyUid != uid)) return
+                attempts++
+                val failure = attemptClipboardWrite(
+                    write = { clipboard.setPrimaryClip(clip) },
+                    reportedMode = ::clipboardWriteMode,
+                    alreadyOnClipboard = { clipboardText() == text },
+                )
+                if (failure == null) {
+                    if (attempts > 1) Log.i("TodolClipboard", "write_recovered attempts=$attempts")
+                    finishCopy()
+                    return
+                }
+                val cause = (failure as? ClipboardWriteFailure.FailedCall)?.let {
+                    generateSequence<Throwable>(it.error) { current -> current.cause }.take(8).last()
+                }
+                if (attempts < 3 && cause !is TransactionTooLargeException) {
+                    showTextView.setText(R.string.todo_copy_retrying)
+                    pendingCopy = this
+                    actionHandler.postDelayed(this, 220L)
+                } else {
+                    reportClipboardFailure(failure, cause, attempts)
                 }
             }
         }
-        pendingCopy = verifyCopy
-        verifyCopy.run()
+        retryWrite.run()
+    }
+
+    private fun reportClipboardFailure(failure: ClipboardWriteFailure, cause: Throwable?, attempts: Int) {
+        val message = when (failure) {
+            is ClipboardWriteFailure.Restricted -> {
+                val ignored = failure.mode == AppOpsManager.MODE_IGNORED
+                val code = if (ignored) "W1" else "W2"
+                val mode = if (ignored) "MODE_IGNORED" else "MODE_ERRORED"
+                Log.w("TodolClipboard", "$code $mode attempts=$attempts sdk=${Build.VERSION.SDK_INT}")
+                getString(R.string.todo_copy_write_restricted, code, mode)
+            }
+            is ClipboardWriteFailure.FailedCall -> {
+                val root = cause ?: failure.error
+                val type = root.javaClass.simpleName.ifEmpty { root.javaClass.name }
+                Log.w("TodolClipboard", "W3 setPrimaryClip error=${failure.error.javaClass.name} " +
+                    "cause=${root.javaClass.name} at=${root.stackTrace.firstOrNull()} " +
+                    "attempts=$attempts sdk=${Build.VERSION.SDK_INT}")
+                getString(R.string.todo_copy_write_exception, type)
+            }
+        }
+        showTextView.text = message
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     private fun reportCopyError(message: Int) {
@@ -382,10 +433,10 @@ class InputWindows : Service(), View.OnTouchListener {
     private fun editTarget(): EditText? =
         activeEditor() ?: toolbarEditor?.takeIf { editorUid(it) != null }
 
-    private data class EditorState(val uid: String, val text: String, val start: Int, val end: Int)
+    private data class EditorState(val uid: String, val start: Int, val end: Int)
 
     private fun editorState(editor: EditText): EditorState? = editorUid(editor)?.let { uid ->
-        EditorState(uid, editor.text.toString(), editor.selectionStart, editor.selectionEnd)
+        EditorState(uid, editor.selectionStart, editor.selectionEnd)
     }
 
     private fun updatePasteLabel() {
@@ -465,6 +516,7 @@ class InputWindows : Service(), View.OnTouchListener {
         }
         editTarget()?.clearFocus()
         toolbarEditor = null
+        copyUid = null
     }
 
     private fun scheduleEditActions() {
@@ -479,7 +531,7 @@ class InputWindows : Service(), View.OnTouchListener {
         topTV.isVisible = !editing
         topTV.text = if (pinMode) "完成" else "置顶"
         topTV.contentDescription = if (pinMode) "完成置顶" else "置顶"
-        copyTV.isVisible = editing
+        copyTV.isVisible = !pinMode && (editing || copyUid != null)
         pasteTV.isVisible = editing
         updatePasteLabel()
     }
@@ -508,6 +560,7 @@ class InputWindows : Service(), View.OnTouchListener {
                         editor.clearFocus()
                         dropKeyBoard(this@InputWindows, editor)
                     }
+                    copyUid = null
                     scheduleEditActions()
                 }
             }
@@ -599,6 +652,7 @@ class InputWindows : Service(), View.OnTouchListener {
         if (!sameTable) pinMode = false
         displayedTable = table
         itemList = queryDatabase(db, table).asReversed()
+        if (!sameTable || pinMode || addCheck || itemList.none { it.uid == copyUid }) copyUid = null
         routineBoard.bind(table == "SHORT" || table == "LONG", getColor(accentColor(THEME_INDEX)))
         routineBoard.tick()
         updateListVisibility()
@@ -607,6 +661,17 @@ class InputWindows : Service(), View.OnTouchListener {
             this, db, table, itemList, routineBoard, pinMode, pinSelections,
             animateRows = !sameTable && !addCheck && first == 0,
             showStatus = { showTextView.text = it },
+            onNoteSelected = { note ->
+                if (note.state == 1) {
+                    editTarget()?.let { editor ->
+                        editor.clearFocus()
+                        dropKeyBoard(this, editor)
+                    }
+                    toolbarEditor = null
+                }
+                copyUid = note.uid
+                scheduleEditActions()
+            },
             onChange = { uid, action ->
                 if (action == NoteAction.COMPLETE) {
                     showCompletion(table, uid)
@@ -668,7 +733,8 @@ class InputWindows : Service(), View.OnTouchListener {
             pendingEditorFocus = recyclerView.doOnPreDraw {
                 pendingEditorFocus = null
                 pendingEditorRestore = null
-                if (!closing && notesAdapter === adapter && activeEditor() == null) {
+                if (!closing && notesAdapter === adapter && activeEditor() == null &&
+                    (copyUid == null || copyUid == editorToRestore.uid)) {
                     val holder = recyclerView.findViewHolderForAdapterPosition(restoredPosition) as? MyListAdapter.MyViewHolder
                     val editor = holder?.editText
                     if (editor != null && editor.requestFocus()) {
