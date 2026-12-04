@@ -17,6 +17,7 @@
     <string name="todo_paste">粘贴</string>
     <string name="todo_paste_preview">(%1$s)</string>
     <string name="todo_copy_retrying">正在重试复制…</string>
+    <string name="todo_copy_permission_hint">请检查 TODOL 的写入剪贴板权限</string>
     <string name="todo_copy_write_restricted">复制受限（%1$s）\n%2$s</string>
     <string name="todo_copy_write_exception">复制异常（W3）\n%1$s</string>
     <string name="todo_copied">已复制</string>

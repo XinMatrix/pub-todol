@@ -1,5 +1,11 @@
 <resources>
 
+    <style name="ClipboardCopyTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
     <style name="DialogTheme" parent="Theme.AppCompat.Dialog">
         <!-- 可根据需要添加其他样式属性 -->
         <item name="windowNoTitle">true</item>

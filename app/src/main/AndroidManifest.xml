@@ -49,6 +49,13 @@
         <activity android:name=".appearance.ThemePickerActivity" android:exported="false" />
         <activity android:name=".sync.GiteeSettingsActivity" android:exported="false" />
         <activity android:name=".routine.RoutineSettingsActivity" android:exported="false" />
+        <activity
+            android:name=".windows.service.ClipboardCopyActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/ClipboardCopyTheme"
+            android:windowSoftInputMode="stateAlwaysHidden" />
         <receiver android:name=".routine.RoutineAlarmReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

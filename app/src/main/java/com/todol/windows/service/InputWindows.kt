@@ -24,6 +24,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import androidx.cardview.widget.CardView
 import androidx.core.view.OneShotPreDrawListener
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
 import androidx.core.view.updatePaddingRelative
@@ -123,12 +125,25 @@ class InputWindows : Service(), View.OnTouchListener {
     private var toolbarEditor: EditText? = null
     private var copyUid: String? = null
     private var pendingCopy: Runnable? = null
+    private var foregroundCopy: ClipboardCopyActivity.Request? = null
+    private var restoreCopyWindow: (() -> Unit)? = null
+    private var copyKeyboardEditor: EditText? = null
     private var pendingEditorRestore: EditorState? = null
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
         updatePasteLabel()
     }
     private val windowFocusListener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
-        if (focused) updatePasteLabel()
+        if (focused) {
+            updatePasteLabel()
+            copyKeyboardEditor?.let { editor ->
+                copyKeyboardEditor = null
+                editor.post {
+                    if (!closing && foregroundCopy == null && editor.hasFocus() && editor.hasWindowFocus()) {
+                        ViewCompat.getWindowInsetsController(editor)?.show(WindowInsetsCompat.Type.ime())
+                    }
+                }
+            }
+        }
     }
     private val editActionsUpdate = Runnable { updateEditActions() }
     private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, focused ->
@@ -310,7 +325,7 @@ class InputWindows : Service(), View.OnTouchListener {
     }
 
     private fun copyNote() {
-        if (closing) return
+        if (closing || foregroundCopy != null) return
         cancelPendingCopy()
         val table = displayedTable
         val uid = copyUid ?: editTarget()?.let(::editorUid) ?: pendingEditorRestore?.uid
@@ -348,6 +363,13 @@ class InputWindows : Service(), View.OnTouchListener {
 
     private fun writeCopy(text: String, table: String, uid: String) {
         val clip = ClipData.newPlainText(getString(R.string.todo_copy), text)
+        val write = {
+            attemptClipboardWrite(
+                write = { clipboard.setPrimaryClip(clip) },
+                reportedMode = ::clipboardWriteMode,
+                alreadyOnClipboard = { clipboardText() == text },
+            )
+        }
         val retryWrite = object : Runnable {
             private var attempts = 0
 
@@ -355,11 +377,7 @@ class InputWindows : Service(), View.OnTouchListener {
                 pendingCopy = null
                 if (closing || pinMode || displayedTable != table || (copyUid != null && copyUid != uid)) return
                 attempts++
-                val failure = attemptClipboardWrite(
-                    write = { clipboard.setPrimaryClip(clip) },
-                    reportedMode = ::clipboardWriteMode,
-                    alreadyOnClipboard = { clipboardText() == text },
-                )
+                val failure = write()
                 if (failure == null) {
                     if (attempts > 1) Log.i("TodolClipboard", "write_recovered attempts=$attempts")
                     finishCopy()
@@ -372,6 +390,8 @@ class InputWindows : Service(), View.OnTouchListener {
                     showTextView.setText(R.string.todo_copy_retrying)
                     pendingCopy = this
                     actionHandler.postDelayed(this, 220L)
+                } else if (failure is ClipboardWriteFailure.Restricted && failure.mode == AppOpsManager.MODE_IGNORED) {
+                    retryCopyInForeground(uid, failure, attempts, write)
                 } else {
                     reportClipboardFailure(failure, cause, attempts)
                 }
@@ -380,14 +400,69 @@ class InputWindows : Service(), View.OnTouchListener {
         retryWrite.run()
     }
 
-    private fun reportClipboardFailure(failure: ClipboardWriteFailure, cause: Throwable?, attempts: Int) {
+    private fun retryCopyInForeground(
+        uid: String,
+        originalFailure: ClipboardWriteFailure.Restricted,
+        attempts: Int,
+        write: () -> ClipboardWriteFailure?,
+    ) {
+        val originalFlags = layoutParams.flags
+        val keyboardEditor = editTarget()?.takeIf { editor ->
+            editorUid(editor) == uid &&
+                ViewCompat.getRootWindowInsets(editor)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        }
+        restoreCopyWindow = {
+            layoutParams.flags = originalFlags
+            if (!closing && floatingView.isAttachedToWindow) {
+                copyKeyboardEditor = keyboardEditor?.takeIf { editorUid(it) == uid }
+                windowManager.updateViewLayout(floatingView, layoutParams)
+            }
+        }
+        val request = ClipboardCopyActivity.Request(UUID.randomUUID().toString()) {
+            val result = write()
+            if (result == null) {
+                Log.i("TodolClipboard", "write_recovered foreground=true attempts=${attempts + 1}")
+                finishCopy()
+            } else {
+                cancelPendingCopy()
+                reportClipboardFailure(result, null, attempts + 1, permissionHint = true)
+            }
+        }
+        foregroundCopy = request
+        ClipboardCopyActivity.pending = request
+        val timeout = Runnable {
+            cancelPendingCopy()
+            reportClipboardFailure(originalFailure, null, attempts, permissionHint = true)
+        }
+        pendingCopy = timeout
+        actionHandler.postDelayed(timeout, 1600L)
+        layoutParams.flags = originalFlags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        windowManager.updateViewLayout(floatingView, layoutParams)
+        try {
+            startActivity(Intent(this, ClipboardCopyActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                .putExtra(ClipboardCopyActivity.EXTRA_REQUEST_ID, request.id))
+        } catch (error: RuntimeException) {
+            Log.w("TodolClipboard", "foreground_retry_start_failed type=${error.javaClass.simpleName}")
+            timeout.run()
+        }
+    }
+
+    private fun reportClipboardFailure(
+        failure: ClipboardWriteFailure,
+        cause: Throwable?,
+        attempts: Int,
+        permissionHint: Boolean = false,
+    ) {
         val message = when (failure) {
             is ClipboardWriteFailure.Restricted -> {
                 val ignored = failure.mode == AppOpsManager.MODE_IGNORED
                 val code = if (ignored) "W1" else "W2"
                 val mode = if (ignored) "MODE_IGNORED" else "MODE_ERRORED"
                 Log.w("TodolClipboard", "$code $mode attempts=$attempts sdk=${Build.VERSION.SDK_INT}")
-                getString(R.string.todo_copy_write_restricted, code, mode)
+                getString(R.string.todo_copy_write_restricted, code, mode).let {
+                    if (permissionHint) "$it\n${getString(R.string.todo_copy_permission_hint)}" else it
+                }
             }
             is ClipboardWriteFailure.FailedCall -> {
                 val root = cause ?: failure.error
@@ -417,6 +492,11 @@ class InputWindows : Service(), View.OnTouchListener {
     private fun cancelPendingCopy() {
         pendingCopy?.let(actionHandler::removeCallbacks)
         pendingCopy = null
+        if (ClipboardCopyActivity.pending === foregroundCopy) ClipboardCopyActivity.pending = null
+        foregroundCopy = null
+        val restoreWindow = restoreCopyWindow
+        restoreCopyWindow = null
+        restoreWindow?.invoke()
     }
 
     private fun activeEditor(): EditText? =
@@ -499,6 +579,7 @@ class InputWindows : Service(), View.OnTouchListener {
 
     private fun dismissEditor() {
         cancelPendingCopy()
+        copyKeyboardEditor = null
         addCheck = false
         pendingEditorFocus?.removeListener()
         pendingEditorFocus = null
